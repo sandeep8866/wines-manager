@@ -244,7 +244,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div class="sp-logo">🥃</div>
   <div class="sp-title">Wines Manager</div>
   <div class="sp-sub">Telangana Excise · ICDC Bills</div>
-  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.9 · 23 Oct 2026</div>
+  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.15 · 14 Dec 2026</div>
   <div class="sp-bar"><div class="sp-fill"></div></div>
 </div>
 
@@ -253,7 +253,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div id="store-btns" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="store-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
   <div id="topbar-date" style="white-space:nowrap"></div>
-  <div id="app-ver-badge" title="Built: 23 Oct 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.9 · 231026</div>
+  <div id="app-ver-badge" title="Built: 14 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.15 · 141226</div>
 </div>
 
 <!-- MAIN -->
@@ -373,6 +373,8 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
     <div style="display:flex;gap:6px;align-items:center;margin-top:8px;flex-wrap:wrap">
       <input class="fc" type="text" id="diag-filter" placeholder="file name contains… e.g. Jan-2026" style="font-size:.72rem;max-width:230px">
       <button class="btn btn-xs btn-out" onclick="diagnoseDrive()">🩺 Why wasn't it imported?</button>
+      <button class="btn btn-xs btn-out" onclick="repairMissingTcs()">🛠 Fix bills missing TCS</button>
+      <button class="btn btn-xs btn-out" onclick="repairBillLines()">🛠 Re-read a month's bills</button>
       <button class="btn btn-xs btn-gold" onclick="importMatchingDrive()">⬇ Check & import these files</button>
     </div>
     <div id="gdrive-pdf-status" style="margin-top:8px;font-size:.75rem"></div>
@@ -723,6 +725,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div class="pills" id="rpt-pills">
     <button class="pill active" onclick="setRpt('brandwise',this)">Brand-wise</button>
     <button class="pill" onclick="setRpt('financials',this)">💰 Bill Financials</button>
+    <button class="pill" onclick="setRpt('company',this)">🏢 Company Targets</button>
     <button class="pill" onclick="setRpt('daily',this)">Daily Sale</button>
     <button class="pill" onclick="setRpt('stock',this)">Stock Movement</button>
     <button class="pill" onclick="setRpt('payment',this)">Cash/Card/UPI</button>
@@ -955,6 +958,24 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   </div>
 </div></div>
 
+<!-- Brand billing dates -->
+<div class="mo" id="m-branddates"><div class="mb">
+  <div class="mhandle"></div>
+  <div class="mtitle" id="bd-title">Brand</div>
+  <div id="bd-sub" style="font-size:.72rem;color:var(--t3);margin:-4px 0 10px"></div>
+  <div id="bd-body" style="max-height:58vh;overflow:auto"></div>
+  <button class="btn btn-out" style="width:100%;margin-top:12px" onclick="closeM('m-branddates')">Close</button>
+</div></div>
+
+<!-- Company brand picker -->
+<div class="mo" id="m-ctbrands"><div class="mb">
+  <div class="mhandle"></div>
+  <div class="mtitle" id="ct-title">Add brands</div>
+  <input class="fc" type="search" id="ct-search" placeholder="🔍 Search brand or code…" oninput="renderCtPicker(this.value)" style="margin-bottom:8px">
+  <div id="ct-list" style="max-height:54vh;overflow:auto"></div>
+  <button class="btn btn-gold" style="width:100%;margin-top:12px" onclick="closeCtPicker()">Done</button>
+</div></div>
+
 <!-- Add Payment -->
 <div class="mo" id="m-pay"><div class="mb">
   <div class="mhandle"></div>
@@ -1063,8 +1084,8 @@ const STORE_INFO = loadStoreInfo();
 // Safe STORE_INFO accessor — handles both numeric and string keys
 function SI(id){ return STORE_INFO[id] || STORE_INFO[String(id)] || STORE_INFO[Number(id)] || {name:'Store '+id,short:'Store '+id,code:'',lic:''}; }
 
-const APP_VERSION = 'v14.9';
-const APP_BUILD   = '23 Oct 2026';
+const APP_VERSION = 'v14.15';
+const APP_BUILD   = '14 Dec 2026';
 let CS = getStoreIds()[0]; // current store — first store by default
 let mnRowCount = 1;
 let currentRpt = 'brandwise';
@@ -1225,6 +1246,13 @@ async function autoSyncOnLoad(){
           }
         });
       });
+      try{
+        const rc = await fbGet('companyConfig');
+        const lc = getCompanyCfg();
+        if(rc && (rc.updated||0) > (lc.updated||0)){
+          localStorage.setItem('lm_company_cfg', JSON.stringify({updated:rc.updated, companies:rc.companies||[], targets:rc.targets||{}}));
+        } else if(!rc && lc.updated){ fbPut('companyConfig', lc).catch(()=>{}); }
+      }catch(e){ console.warn('[companyCfg pull]', e.message); }
       syncOnline = true;
       lastSyncTime = Date.now();
       localStorage.setItem('lm_last_sync', String(lastSyncTime));
@@ -5613,6 +5641,7 @@ async function recheckGapCore(w, progress){
           exciseCess: parsed.exciseCess||0, tcs: parsed.tcs||0, turnoverTax: parsed.turnoverTax||0,
           profTax: parsed.profTax||0, amtCredited: parsed.amtCredited||0,
           eChallanRef: parsed.eChallanRef||'', creditBalance: parsed.creditBalance||parsed.amtCredited||0,
+            invoiceQtyCases: parsed.invoiceQtyCases||0, pdfLineCases: parsed.pdfLineCases||0,
           storeNum: target
         });
         sa('bills', bills);
@@ -5888,6 +5917,7 @@ function genReport(){
   else if(currentRpt==='pl')        out.innerHTML = rptPL(bills, cash, card, upi, totalExp, purTotal, from, to);
   else if(currentRpt==='purchase')   out.innerHTML = rptPurchase(bills);
   else if(currentRpt==='financials') out.innerHTML = rptFinancials(bills, from, to);
+  else if(currentRpt==='company')    out.innerHTML = rptCompany(bills, from, to);
 }
 
 // ── Live brand name / code search + type filter ───────────────────────────────
@@ -5998,7 +6028,7 @@ function rptBrandWise(bills, from, to){
         brandMap[baseKey] = {
           name, ptype: it.ptype||'IML', brandCode,
           totalCases:0, totalBtls:0, totalValue:0,
-          perStore, packSizes: new Set()
+          perStore, packSizes: new Set(), lines: []
         };
       }
       const e = brandMap[baseKey];
@@ -6015,10 +6045,13 @@ function rptBrandWise(bills, from, to){
         e.perStore[storeN].cases+=c; e.perStore[storeN].btls+=bv; e.perStore[storeN].value+=v;
       }
       if(it.packSize) e.packSizes.add(it.packSize);
+      if(c || bv) e.lines.push({date:b.date, store:storeN, icdc:b.icdc||'', pack:it.packSize||'', cases:c, btls:bv, value:v});
     });
   });
 
   const brands     = Object.values(brandMap).sort((a,b)=>a.name.localeCompare(b.name));
+  window._brandRows = brands;          // used by the tap-a-brand date list
+  window._brandRowsAllStores = showBothStores;
   const grandTotal = brands.reduce((a,b)=>a+b.totalValue, 0);
   const grandCases = brands.reduce((a,b)=>a+b.totalCases, 0);
   const storeNames = reportStoreIds.map(id=>({id, short:STORE_INFO[id]?.short||'Store '+id}));
@@ -6078,9 +6111,10 @@ function rptBrandWise(bills, from, to){
                     <td class="num" style="background:${storeCellColors[si%storeCellColors.length]}">${b.perStore[id]?.btls||0}</td>`).join('')
                 : '';
               return `<tr data-name="${esc(b.name.toUpperCase())}" data-type="${b.ptype}"
-                  data-code="${b.brandCode||''}" data-cases="${b.totalCases}" data-value="${b.totalValue}">
+                  data-code="${b.brandCode||''}" data-cases="${b.totalCases}" data-value="${b.totalValue}"
+                  style="cursor:pointer" onclick="showBrandDates(${i})">
                 <td style="color:var(--t3);font-size:.75rem">${i+1}</td>
-                <td style="font-size:.78rem;font-weight:600">${esc(b.name)}
+                <td style="font-size:.78rem;font-weight:600">${esc(b.name)} <span style="font-size:.65rem;color:var(--t3)">›</span>
                   ${b.brandCode?`<span style="font-size:.65rem;color:var(--t3);font-family:monospace;margin-left:4px">${b.brandCode}</span>`:''}
                 </td>
                 <td style="font-size:.68rem;color:var(--t3)">${[...b.packSizes].join(', ')||'—'}</td>
@@ -6104,6 +6138,32 @@ function rptBrandWise(bills, from, to){
       </div>
     </div>
   </div>`;
+}
+
+// Tap a brand in the Brand-wise report → every date it was billed, with cases + loose bottles
+function showBrandDates(i){
+  const b = (window._brandRows||[])[i]; if(!b) return;
+  const showStore = !!window._brandRowsAllStores && getStoreIds().length>1;
+  const lines = [...b.lines].sort((x,y)=> x.date.localeCompare(y.date) || (x.icdc||'').localeCompare(y.icdc||''));
+  const tc = lines.reduce((a,l)=>a+l.cases,0), tb = lines.reduce((a,l)=>a+l.btls,0);
+  const dates = new Set(lines.map(l=>l.date)).size;
+  const q = (c,bt)=> `${c} case${c===1?'':'s'}${bt?` + ${bt} btl${bt===1?'':'s'}`:''}`;
+  document.getElementById('bd-title').textContent = `${b.name}${b.brandCode?' · '+b.brandCode:''}`;
+  document.getElementById('bd-sub').textContent = `${dates} billing date${dates===1?'':'s'} · total ${q(tc,tb)}`;
+  document.getElementById('bd-body').innerHTML = lines.length ? `
+    <div class="tbl-wrap"><table>
+      <thead><tr><th>Date</th>${showStore?'<th>Shop</th>':''}<th>Pack</th><th class="num">Cases</th><th class="num">Loose btls</th><th>ICDC</th></tr></thead>
+      <tbody>${lines.map(l=>`<tr>
+        <td style="white-space:nowrap">${fmtDate(l.date)}</td>
+        ${showStore?`<td style="font-size:.7rem">${esc(STORE_INFO[l.store]?.short||l.store)}</td>`:''}
+        <td style="font-size:.7rem;color:var(--t3)">${esc(l.pack||'—')}</td>
+        <td class="num" style="font-weight:700;color:var(--gold2)">${l.cases||'—'}</td>
+        <td class="num">${l.btls||'—'}</td>
+        <td style="font-size:.62rem;color:var(--t3)">${esc((l.icdc||'').slice(-6))}</td>
+      </tr>`).join('')}
+      <tr style="font-weight:700;background:var(--s3)"><td colspan="${showStore?3:2}">TOTAL</td><td class="num" style="color:var(--gold2)">${tc}</td><td class="num">${tb}</td><td></td></tr>
+      </tbody></table></div>` : '<div class="empty">No billing lines</div>';
+  openM('m-branddates');
 }
 
 let brandSortDir = {};
@@ -6479,6 +6539,263 @@ function renderChainAlert(){
   </div>`;
 }
 
+// Tap the ⚠️ Fix in a table row → open that gap's challan form and scroll to it
+function fixGapForBill(id){
+  const ws = window._creditWarnings || [];
+  const i = ws.findIndex(w=>String(w.billBid)===String(id));
+  if(i<0) return toast('No open gap for this bill');
+  const f = document.getElementById('challan-form-'+i);
+  if(!f) return;
+  f.style.display = 'block';
+  f.scrollIntoView({behavior:'smooth', block:'center'});
+  const inp = document.getElementById('ch-echallan-'+i); if(inp) setTimeout(()=>inp.focus(), 350);
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  COMPANY TARGETS — group brands into companies; monthly target vs billed vs balance
+// ══════════════════════════════════════════════════════════════════════════════
+function getCompanyCfg(){
+  try{ const c = JSON.parse(localStorage.getItem('lm_company_cfg')||'{}');
+       return {updated:c.updated||0, companies:Array.isArray(c.companies)?c.companies:[], targets:c.targets||{}}; }
+  catch(e){ return {updated:0, companies:[], targets:{}}; }
+}
+function saveCompanyCfg(cfg){
+  cfg.updated = Date.now();
+  localStorage.setItem('lm_company_cfg', JSON.stringify(cfg));
+  clearTimeout(window._ccT);
+  window._ccT = setTimeout(async()=>{ try{ if(getSyncUrl()) await fbPut('companyConfig', cfg); }catch(e){ console.warn('[companyCfg sync]', e.message); } }, 1500);
+}
+// brand identity = 4-digit TSBCL code when present, otherwise the (sanitised) name
+function ctBrandKey(it){
+  const nm = (it.brandName||'').trim();
+  const m = (it.brandNum||it.bnum||'').match(/^(\d{4})/) || nm.match(/^(?:IML|Beer|Duty\s*Paid)?\s*(\d{4})\b/i);
+  return m ? m[1] : (nm.toUpperCase().replace(/[.#$\/\[\]\s]+/g,' ').trim() || 'UNKNOWN');
+}
+function ctBrandName(key, fallback){
+  if(/^\d{4}$/.test(key)){ try{ const pd = getPriceData(key,0); if(pd && pd[6] && pd[6].length>3) return pd[6]; }catch(e){} }
+  return fallback || key;
+}
+function ctPackQty(it){
+  const m = (it.packSize||'').match(/^(\d+)\s*\//); if(m) return +m[1];
+  try{ const sz = parseInt((it.packSize||'').match(/(\d+)\s*ml/i)?.[1]||0), k = ctBrandKey(it);
+       const pd = /^\d{4}$/.test(k) ? getPriceData(k, sz) : null; if(pd && pd[3]) return pd[3]; }catch(e){}
+  return 12;
+}
+// every brand known to the app (bills + stock, all shops) → {key: name}
+function ctAllBrands(){
+  const out = {}, prev = CS;
+  getStoreIds().forEach(sid=>{
+    CS = sid;
+    (ga('bills')||[]).forEach(b=>(b.items||[]).forEach(it=>{ const k=ctBrandKey(it); if(!out[k]) out[k]=ctBrandName(k,(it.brandName||'').replace(/^\d{4}\s*\(\d+\)\s*/,'')); }));
+    Object.values(getStock()||{}).forEach(st=>{ const k=ctBrandKey({brandNum:st.bnum, brandName:st.name}); if(!out[k]) out[k]=ctBrandName(k, st.name); });
+  });
+  CS = prev; return out;
+}
+const ctFmtBal = (bal,pq)=>{ let c=Math.floor(bal+1e-9), b=Math.round((bal-c)*pq); if(b>=pq){c++;b=0;} return `${c} cs${b?` + ${b} btl`:''}`; };
+
+function rptCompany(bills, from, to){
+  const cfg = getCompanyCfg(), month = from.slice(0,7), monthOk = to.slice(0,7)===month;
+  const stores = rptStore==='all' ? getStoreIds() : [Number(rptStore)];
+  const multi = stores.length>1;
+  const sName = id => STORE_INFO[id]?.short || ('Store '+id);
+
+  // billed per brand per shop (from the bills in the chosen range)
+  const billed = {}, pq = {};
+  bills.forEach(b=>{ const sid = String(b._store||CS);
+    (b.items||[]).forEach(it=>{ const k=ctBrandKey(it), c=it.casesDel||0, bt=it.btlsDel||0; if(!c && !bt) return;
+      const q = ctPackQty(it); pq[k] = pq[k]||q;
+      const e = ((billed[k] = billed[k]||{})[sid] = billed[k][sid]||{cases:0,btls:0,eq:0});
+      e.cases += c; e.btls += bt; e.eq += c + bt/q; }); });
+  const tgt = (cfg.targets[month]||{});
+  const assigned = new Set(cfg.companies.flatMap(c=>c.brands));
+  const names = ctAllBrands();
+  const unassigned = Object.keys(billed).filter(k=>!assigned.has(k));
+  const cell = 'font-size:.72rem;white-space:nowrap';
+  const excel = [];
+
+  const companyHtml = cfg.companies.map((co,ci)=>{
+    const tot = {}; stores.forEach(sid=>tot[sid]={t:0,cases:0,btls:0,eq:0}); const all={t:0,cases:0,btls:0,eq:0};
+    const rows = co.brands.map(k=>{
+      const q = pq[k]||12; let allT=0, allC=0, allB=0, allEq=0;
+      const cells = stores.map(sid=>{
+        const t = +((tgt[sid]||{})[k]||0), e = (billed[k]||{})[String(sid)]||{cases:0,btls:0,eq:0};
+        allT+=t; allC+=e.cases; allB+=e.btls; allEq+=e.eq;
+        tot[sid].t+=t; tot[sid].cases+=e.cases; tot[sid].btls+=e.btls; tot[sid].eq+=e.eq;
+        const bal = t - e.eq;
+        excel.push({Company:co.name, Brand:ctBrandName(k,names[k]), Code:/^\d{4}$/.test(k)?k:'', Shop:sName(sid), Month:month, 'Target (cases)':t, 'Billed cases':e.cases, 'Billed loose btls':e.btls, 'Balance (cases)': t? +bal.toFixed(2):''});
+        return `<td class="num"><input type="number" min="0" step="0.5" inputmode="decimal" value="${t||''}" placeholder="0"
+                   style="width:58px;text-align:right;font-size:.78rem;padding:3px 4px;border:1px solid var(--border,#ddd);border-radius:6px;background:var(--bg2)"
+                   onchange="setBrandTarget('${month}','${sid}','${k}',this.value)"></td>
+                <td class="num" style="${cell}">${e.cases||e.btls?`${e.cases} cs${e.btls?` + ${e.btls}`:''}`:'—'}</td>
+                <td class="num" style="${cell};font-weight:700;color:${!t?'var(--t3)':bal>0.0001?'var(--red)':'var(--green)'}">${!t?'—':bal>0.0001?ctFmtBal(bal,q):(bal<-0.0001?'✓ +'+ctFmtBal(-bal,q):'✓ done')}</td>`;
+      }).join('');
+      all.t+=allT; all.cases+=allC; all.btls+=allB; all.eq+=allEq;
+      const balAll = allT - allEq;
+      const totCells = multi ? `<td class="num" style="${cell};background:var(--s3)">${allT||'—'}</td>
+        <td class="num" style="${cell};background:var(--s3)">${allC||allB?`${allC} cs${allB?` + ${allB}`:''}`:'—'}</td>
+        <td class="num" style="${cell};background:var(--s3);font-weight:700;color:${!allT?'var(--t3)':balAll>0.0001?'var(--red)':'var(--green)'}">${!allT?'—':balAll>0.0001?ctFmtBal(balAll,q):(balAll<-0.0001?'✓ +'+ctFmtBal(-balAll,q):'✓ done')}</td>` : '';
+      return `<tr><td style="font-size:.74rem;font-weight:600;min-width:130px">${esc(ctBrandName(k,names[k]))}
+          ${/^\d{4}$/.test(k)?`<span style="font-size:.62rem;color:var(--t3);font-family:monospace;margin-left:3px">${k}</span>`:''}
+          <span onclick="removeBrandFromCompany(${ci},'${k}')" style="color:var(--t3);cursor:pointer;margin-left:4px" title="Remove from company">✕</span></td>${cells}${totCells}</tr>`;
+    }).join('');
+    const tb = multi ? '' : '';
+    const totRow = co.brands.length ? `<tr style="font-weight:700;background:var(--s3)"><td>TOTAL</td>
+        ${stores.map(sid=>{ const t=tot[sid], bal=t.t-t.eq; return `<td class="num" style="${cell}">${t.t||'—'}</td><td class="num" style="${cell}">${t.cases} cs${t.btls?` + ${t.btls}`:''}</td><td class="num" style="${cell};color:${!t.t?'var(--t3)':bal>0.0001?'var(--red)':'var(--green)'}">${!t.t?'—':bal>0.0001?bal.toFixed(1)+' cs':'✓'}</td>`; }).join('')}
+        ${multi?`<td class="num" style="${cell}">${all.t||'—'}</td><td class="num" style="${cell}">${all.cases} cs${all.btls?` + ${all.btls}`:''}</td><td class="num" style="${cell};color:${!all.t?'var(--t3)':(all.t-all.eq)>0.0001?'var(--red)':'var(--green)'}">${!all.t?'—':(all.t-all.eq)>0.0001?(all.t-all.eq).toFixed(1)+' cs':'✓'}</td>`:''}</tr>` : '';
+    const pct = all.t ? Math.min(100, Math.round(all.eq/all.t*100)) : null;
+    return `<div class="card" style="margin-bottom:12px;padding:10px 12px">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <div style="font-weight:700;font-size:.9rem;flex:1">🏢 ${esc(co.name)} <span style="font-size:.68rem;color:var(--t3);font-weight:400">${co.brands.length} brand${co.brands.length===1?'':'s'}${pct!==null?` · ${pct}% of target`:''}</span></div>
+        <button class="btn btn-xs btn-out" onclick="openCompanyBrands(${ci})">＋ Brands</button>
+        <button class="btn btn-xs btn-out" onclick="renameCompany(${ci})">✏️</button>
+        <button class="btn btn-xs btn-out" style="color:var(--red)" onclick="deleteCompany(${ci})">🗑</button>
+      </div>
+      ${pct!==null?`<div style="height:5px;background:var(--s3);border-radius:4px;margin-bottom:8px"><div style="height:5px;width:${pct}%;background:${pct>=100?'var(--green)':'var(--gold2)'};border-radius:4px"></div></div>`:''}
+      ${co.brands.length ? `<div class="tbl-wrap"><table>
+        <thead><tr><th rowspan="2">Brand</th>
+          ${stores.map(sid=>`<th colspan="3" style="text-align:center;background:rgba(181,114,10,.08)">${esc(sName(sid))}</th>`).join('')}
+          ${multi?'<th colspan="3" style="text-align:center;background:var(--s3)">All shops</th>':''}</tr>
+        <tr>${(multi?[...stores,'all']:stores).map(()=>'<th class="num" style="font-size:.62rem">Target (cs)</th><th class="num" style="font-size:.62rem">Billed</th><th class="num" style="font-size:.62rem">Balance</th>').join('')}</tr></thead>
+        <tbody>${rows}${totRow}</tbody></table></div>`
+        : `<div style="font-size:.74rem;color:var(--t3)">No brands yet — tap “＋ Brands” to add some.</div>`}
+    </div>`;
+  }).join('');
+
+  lastReportData = excel;
+  return `<div class="rsec">
+    <div class="rsec-hd">🏢 Company Targets — ${esc(storeLabel())} · ${new Date(month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</div>
+    <div class="rsec-body">
+      ${monthOk ? '' : `<div class="alert alert-warn" style="margin-bottom:10px;font-size:.74rem">Targets are monthly. Your dates span more than one month — targets shown are for <b>${month}</b>, but “Billed” counts the whole range. Pick a single month for a true comparison.</div>`}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
+        <button class="btn btn-sm btn-gold" onclick="addCompany()">＋ New company</button>
+        ${unassigned.length ? `<button class="btn btn-sm btn-out" onclick="openUnassigned()">⚠️ ${unassigned.length} billed brand${unassigned.length===1?'':'s'} not in any company</button>` : ''}
+      </div>
+      <div style="font-size:.68rem;color:var(--t3);margin-bottom:10px">Targets are in cases and saved per shop for ${month}. Billed = cases + loose bottles in the dates above. Balance counts loose bottles as part of a case.</div>
+      ${companyHtml || '<div class="empty"><div class="empty-ic">🏢</div>No companies yet — tap “＋ New company”, then add its brands.</div>'}
+    </div></div>`;
+}
+
+function addCompany(){
+  const n = (prompt('Company name?')||'').trim(); if(!n) return;
+  const cfg = getCompanyCfg();
+  if(cfg.companies.some(c=>c.name.toLowerCase()===n.toLowerCase())) return toast('That company already exists');
+  cfg.companies.push({id:Date.now(), name:n, brands:[]}); saveCompanyCfg(cfg); genReport();
+  openCompanyBrands(cfg.companies.length-1);
+}
+function renameCompany(ci){
+  const cfg = getCompanyCfg(), c = cfg.companies[ci]; if(!c) return;
+  const n = (prompt('Rename company', c.name)||'').trim(); if(!n) return;
+  c.name = n; saveCompanyCfg(cfg); genReport();
+}
+function deleteCompany(ci){
+  const cfg = getCompanyCfg(), c = cfg.companies[ci]; if(!c) return;
+  if(!confirm(`Delete “${c.name}”? Its brands go back to “not in any company” (targets are kept).`)) return;
+  cfg.companies.splice(ci,1); saveCompanyCfg(cfg); genReport();
+}
+function removeBrandFromCompany(ci,k){
+  const cfg = getCompanyCfg(), c = cfg.companies[ci]; if(!c) return;
+  c.brands = c.brands.filter(x=>x!==k); saveCompanyCfg(cfg); genReport();
+}
+function setBrandTarget(month, sid, k, v){
+  const cfg = getCompanyCfg(), n = parseFloat(v);
+  cfg.targets[month] = cfg.targets[month]||{}; cfg.targets[month][sid] = cfg.targets[month][sid]||{};
+  if(n>0) cfg.targets[month][sid][k] = n; else delete cfg.targets[month][sid][k];
+  saveCompanyCfg(cfg); genReport();
+}
+
+// ── pick brands for a company ────────────────────────────────────────────────
+let _ctTarget = -1;
+function openCompanyBrands(ci){ _ctTarget = ci; renderCtPicker(''); openM('m-ctbrands'); }
+function openUnassigned(){
+  const cfg = getCompanyCfg();
+  if(!cfg.companies.length){ addCompany(); return; }
+  if(cfg.companies.length===1){ openCompanyBrands(0); return; }
+  const pick = prompt('Add to which company?\n'+cfg.companies.map((c,i)=>`${i+1}. ${c.name}`).join('\n'));
+  const i = parseInt(pick)-1; if(i>=0 && i<cfg.companies.length) openCompanyBrands(i);
+}
+function renderCtPicker(q){
+  const cfg = getCompanyCfg(), co = cfg.companies[_ctTarget]; if(!co) return;
+  const owner = {}; cfg.companies.forEach(c=>c.brands.forEach(k=>owner[k]=c.name));
+  const all = ctAllBrands(), ql = (q||'').toLowerCase().trim();
+  const list = Object.entries(all).filter(([k,n])=>!ql || k.includes(ql) || n.toLowerCase().includes(ql))
+    .sort((a,b)=>a[1].localeCompare(b[1])).slice(0,300);
+  document.getElementById('ct-title').textContent = `Add brands to ${co.name}`;
+  document.getElementById('ct-list').innerHTML = list.map(([k,n])=>{
+    const mine = co.brands.includes(k), other = owner[k] && !mine;
+    return `<label style="display:flex;gap:8px;align-items:center;padding:6px 2px;border-bottom:1px solid rgba(0,0,0,.05);font-size:.78rem;${other?'opacity:.5':''}">
+      <input type="checkbox" ${mine?'checked':''} ${other?'disabled':''} onchange="toggleCtBrand('${k.replace(/'/g,"\\'")}',this.checked)">
+      <span style="flex:1">${esc(n)} <span style="font-size:.62rem;color:var(--t3);font-family:monospace">${/^\d{4}$/.test(k)?k:''}</span></span>
+      ${other?`<span style="font-size:.62rem;color:var(--t3)">in ${esc(owner[k])}</span>`:''}</label>`;
+  }).join('') || '<div class="empty">No brands match</div>';
+}
+function toggleCtBrand(k, on){
+  const cfg = getCompanyCfg(), co = cfg.companies[_ctTarget]; if(!co) return;
+  co.brands = on ? [...new Set([...co.brands,k])] : co.brands.filter(x=>x!==k);
+  saveCompanyCfg(cfg);
+}
+function closeCtPicker(){ closeM('m-ctbrands'); genReport(); }
+
+// ── Bill Financials: tap a bill number → the bill's lines exactly as on the PDF ──
+function toggleFinBill(i){
+  const r = document.getElementById('fin-det-'+i), c = document.getElementById('fin-caret-'+i);
+  if(!r) return;
+  const open = r.style.display==='none';
+  r.style.display = open ? '' : 'none';
+  if(c) c.textContent = open ? '▾' : '▸';
+}
+function finBillDetail(b){
+  const N2 = v => (v||v===0) ? Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}) : '—';
+  const items = b.items||[];
+  const dispName = it => ((it.brandName||it.brandNum||'—').replace(/^\d{4}\s*\(\d+\)\s*/,'').trim()) || it.brandName;
+  // Rates as the PDF prints them: case rate / (case rate ÷ bottles per case). Taken from the billed amount where possible.
+  const ratesOf = it => {
+    const c = it.casesDel||0, bt = it.btlsDel||0, tot = it.total||0;
+    const pq = it.packQty || +((it.packSize||'').match(/^(\d+)/)?.[1]||0);
+    let cr = 0, br = 0;
+    if(c>0 && !bt) cr = tot/c;                                   // whole cases only → exact case rate
+    else if(c===0 && bt>0) br = tot/bt;                          // loose bottles only → exact bottle rate
+    if(!cr && !br){                                              // mixed line → price list / saved rate
+      const code = (it.brandNum||'').match(/^(\d{4})/)?.[1], sz = it.sizeML || parseInt((it.packSize||'').match(/(\d+)\s*ml/i)?.[1]||0);
+      try{ const pd = code ? getPriceData(code, sz) : null; if(pd && pd[0]) cr = pd[0]; }catch(e){}
+      if(!cr && it.caseRate>0) cr = it.caseRate;
+    }
+    if(cr && pq && !br) br = cr/pq;
+    if(br && pq && !cr) cr = br*pq;
+    return [cr, br];
+  };
+  const tc = items.reduce((a,it)=>a+(it.casesDel||0),0), tb = items.reduce((a,it)=>a+(it.btlsDel||0),0), tv = items.reduce((a,it)=>a+(it.total||0),0);
+  const th = 'padding:4px 6px;font-size:.62rem;text-transform:uppercase;color:var(--t3);white-space:nowrap';
+  const td = 'padding:4px 6px;font-size:.74rem';
+  const sum = [
+    ['Invoice Value (items)', b.invoiceValue, 1], ['MRP Rounding', b.mrpRounding, 1], ['Net Invoice Value', b.netInvoice, 1],
+    ['Previous Credit', b.prevCredit, 1], ['E-Challan'+(b.eChallanRef?` (${b.eChallanRef})`:''), b.eChallan, 1], ['Sub Total', b.subTotal, 1],
+    ['Special Excise Cess', b.exciseCess, 0], ['TCS', b.tcs, 0], ['Retail Excise Turnover Tax', b.turnoverTax, 0], ['Prof Tax', b.profTax, 0],
+    ['Credit Balance', b.creditBalance||b.amtCredited, 1]
+  ].filter(r=>r[2] || r[1]);
+  return `<div style="position:sticky;left:0;width:min(94vw,780px);padding:10px 12px">
+    <div style="font-size:.78rem;font-weight:700;margin-bottom:6px">${esc(b.icdc||'Manual bill')} · ${fmtDate(b.date)}${b.retailer?` · <span style="font-weight:400;color:var(--t2)">${esc(b.retailer)}</span>`:''}</div>
+    ${items.length ? `<div class="tbl-wrap"><table style="width:100%">
+      <thead><tr style="background:var(--s3)">
+        <th style="${th}">#</th><th style="${th}">Brand No.</th><th style="${th};text-align:left">Brand Name</th><th style="${th}">Pack Qty / Size</th>
+        <th style="${th};text-align:right">Cases</th><th style="${th};text-align:right">Btls</th><th style="${th};text-align:right">Rate (case / btl)</th><th style="${th};text-align:right">Total</th></tr></thead>
+      <tbody>${items.map((it,n)=>{ const [cr, br] = ratesOf(it); return `<tr style="border-top:1px solid var(--border)">
+        <td style="${td};color:var(--t3)">${n+1}</td>
+        <td style="${td};font-family:monospace;font-size:.68rem">${esc((it.brandNum||'').toString().replace(/\D.*$/,'')||it.brandNum||'—')}</td>
+        <td style="${td};min-width:150px">${esc(dispName(it))}</td>
+        <td style="${td};white-space:nowrap;color:var(--t2)">${esc(it.packSize||'—')}</td>
+        <td style="${td};text-align:right;font-weight:700">${it.casesDel||0}</td>
+        <td style="${td};text-align:right">${it.btlsDel||0}</td>
+        <td style="${td};text-align:right;white-space:nowrap;color:var(--t2)">${cr?N2(cr)+' / ':''}${br?N2(br):'—'}</td>
+        <td style="${td};text-align:right;font-weight:600;white-space:nowrap">${N2(it.total)}</td></tr>`; }).join('')}
+      <tr style="font-weight:700;background:var(--s3)"><td colspan="4" style="${td}">TOTAL (${items.length} items)</td>
+        <td style="${td};text-align:right">${tc}</td><td style="${td};text-align:right">${tb}</td><td style="${td}"></td><td style="${td};text-align:right;white-space:nowrap">${N2(tv)}</td></tr>
+      </tbody></table></div>` : '<div style="font-size:.74rem;color:var(--t3)">No line items saved for this bill.</div>'}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 16px;margin-top:10px;font-size:.74rem">
+      ${sum.map(([l,v,main])=>`<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px dotted var(--border);padding:2px 0"><span style="color:var(--t2)">${l}</span><b style="white-space:nowrap">${v||v===0?'₹'+N2(v):'—'}</b></div>`).join('')}
+    </div>
+  </div>`;
+}
+
 // ── BILL FINANCIALS REPORT ────────────────────────────────────────────────────
 function rptFinancials(bills, from, to){
   if(!bills.length) return '<div class="empty"><div class="empty-ic">💰</div>No bills in range</div>';
@@ -6589,11 +6906,14 @@ function rptFinancials(bills, from, to){
             const sameSore = sorted.filter(x=>(x._store||CS)===(b._store||CS));
             const myIdx = sameSore.indexOf(b);
             const prev  = myIdx>0 ? sameSore[myIdx-1] : null;
-            const mismatch = prev && (prev.amtCredited||0)>0 && Math.abs((prev.amtCredited||0)-(b.prevCredit||0))>1;
+            // same rule as the warning box above: previous credit + challan paid before this bill = this bill's Prev Credit
+            const prevCr = prev ? (prev.amtCredited||prev.creditBalance||0) : 0;
+            const earlier = +(b.preBillChallan||0);
+            const mismatch = prev && prevCr>0 && Math.abs(prevCr + earlier - (b.prevCredit||0))>10;
             return `<tr${mismatch?' style="background:rgba(220,50,50,.06)"':''}>
             <td style="font-size:.75rem;white-space:nowrap">${fmtDate(b.date)}</td>
             ${storeCol?`<td style="font-size:.7rem;color:${b._store===1?'var(--gold2)':'#1a6fa8'}">${STORE_INFO[b._store||CS]?.short||''}</td>`:''}
-            <td style="font-size:.65rem;color:var(--t3)">${b.icdc||'Manual'}</td>
+            <td style="font-size:.65rem;white-space:nowrap"><a href="#" onclick="toggleFinBill(${idx});return false" style="color:#1a6fa8;text-decoration:underline;font-weight:600"><span id="fin-caret-${idx}">▸</span> ${b.icdc||'Manual'}</a></td>
             <td class="num" style="font-weight:600">${cases}</td>
             <td class="num">${btls}</td>
             <td class="num">${fmtV(b.eChallan)}</td>
@@ -6606,8 +6926,11 @@ function rptFinancials(bills, from, to){
             <td class="num">${fmtV(b.tcs)}</td>
             <td class="num">${fmtV(b.profTax)}</td>
             <td class="num" style="font-weight:700;color:var(--green)">${fmtV(b.creditBalance||b.amtCredited)}</td>
-            <td class="num">${mismatch?`<span style="color:var(--red);font-size:.7rem" title="Prev bill credited ${fmtR(prev.amtCredited||0)} but this bill shows ${fmtR(b.prevCredit||0)}">⚠️</span>`:'✅'}</td>
-          </tr>`;}).join('')}
+            <td class="num">${mismatch
+              ? `<button class="btn btn-xs" style="color:var(--red);white-space:nowrap" onclick="fixGapForBill('${b.id}')" title="Prev bill credited ${fmtR(prevCr)} but this bill shows ${fmtR(b.prevCredit||0)}">⚠️ Fix</button>`
+              : (earlier ? `<span style="font-size:.65rem;color:var(--green);white-space:nowrap" title="Challan paid before this bill">✅ +${fmtR(earlier)}</span>` : '✅')}</td>
+          </tr>
+          <tr id="fin-det-${idx}" style="display:none"><td colspan="${storeCol?16:15}" style="padding:0;background:var(--bg2)">${finBillDetail(b)}</td></tr>`;}).join('')}
           <tr style="font-weight:700;background:var(--s3)">
             <td colspan="${storeCol?3:2}" style="color:var(--t2)">TOTALS</td>
             <td class="num">${sorted.reduce((a,b)=>a+(b.items||[]).reduce((s,it)=>s+(it.casesDel||0),0),0)}</td>
@@ -7362,6 +7685,156 @@ async function silentFetchNewDrivePDFs(){
   } catch(e){ /* silent fail */ }
 }
 
+// ── Re-read a month of saved bills from Drive: fill in missing brand lines + financials ──
+async function repairBillLines(){
+  const st = document.getElementById('gdrive-pdf-status');
+  const say = h => { if(st) st.innerHTML = h; };
+  const fm = (localStorage.getItem('lm_gdrive_pdf_folder')||'').match(/folders\/([a-zA-Z0-9_-]+)/);
+  if(!fm) return say('<span style="color:var(--red)">❌ Save the Drive folder link first</span>');
+  if(!getAppsScriptUrl()) return say('<span style="color:var(--red)">❌ Set the Apps Script URL first</span>');
+  const def = (document.getElementById('r-from')?.value||today()).slice(0,7);
+  const month = (prompt('Re-read all saved bills dated in which month? (YYYY-MM)', def)||'').trim();
+  if(!/^\d{4}-\d{2}$/.test(month)) return;
+  const need = {};
+  getStoreIds().forEach(sid=>(JSON.parse(localStorage.getItem(`lm_s${sid}_bills`))||[]).forEach(b=>{
+    if(b.icdc && (b.date||'').startsWith(month)) need[b.icdc.toUpperCase()] = {sid, date:b.date};
+  }));
+  const total = Object.keys(need).length;
+  if(!total) return say(`<span style="color:var(--t2)">No saved bills dated ${month}.</span>`);
+  say(`<div class="loading"><div class="spin"></div>${total} bill(s) in ${month} — listing the Drive folder…</div>`);
+  const changed = [], same = [], failed = [];
+  try{
+    const r = await cloudCall({action:'listFolder', folderId: fm[1]});
+    if(!r.ok) throw new Error(r.error||'Could not list the folder');
+    const shift = (d,n)=>{ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
+    const dates = new Set(), dms = new Set();
+    Object.values(need).forEach(n=>{ for(let k=-1;k<=1;k++){ const d=shift(n.date,k); dates.add(d); dms.add(d.slice(8,10)+'-'+d.slice(5,7)); } });
+    const cands = (r.files||[]).filter(f=>{
+      if(f.tooBig) return false;
+      const d = _dateHintFromName(f.name||''); if(d) return dates.has(d);
+      const x = _dmHintFromName(f.name); return x ? dms.has(x) : false;
+    }).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,200);
+
+    for(let i=0;i<cands.length && Object.keys(need).length;i++){
+      const f = cands[i];
+      say(`<div class="loading"><div class="spin"></div>Re-reading ${i+1}/${cands.length}: ${esc(f.name.slice(0,28))} · updated ${changed.length}</div>`);
+      try{
+        const fr = await cloudCall({action:'getFile', fileId:f.id});
+        if(!fr.ok || !fr.base64) throw new Error(fr.error||'Download failed');
+        const bin = atob(fr.base64), buf = new Uint8Array(bin.length);
+        for(let j=0;j<bin.length;j++) buf[j] = bin.charCodeAt(j);
+        const parsed = await extractPDF(new File([new Blob([buf],{type:'application/pdf'})], f.name, {type:'application/pdf'}));
+        const key = (parsed?.icdc||'').toUpperCase();
+        if(!key || !need[key] || !parsed.items?.length) continue;
+        const {sid} = need[key]; delete need[key];
+        const prevCS = CS; CS = sid;
+        try{
+          const bills = ga('bills'), ix = bills.findIndex(b=>(b.icdc||'').toUpperCase()===key); if(ix<0) continue;
+          const ex = bills[ix], oc = (ex.items||[]).reduce((a,it)=>a+(it.casesDel||0),0), nc = parsed.items.reduce((a,it)=>a+(it.casesDel||0),0);
+          const ob = (ex.items||[]).reduce((a,it)=>a+(it.btlsDel||0),0), nb = parsed.items.reduce((a,it)=>a+(it.btlsDel||0),0);
+          const pdfC = parsed.pdfLineCases||parsed.invoiceQtyCases||0;
+          // replace the lines only when the saved bill is incomplete (fewer items or cases) and the new read is not worse against the PDF's own total
+          const incomplete = parsed.items.length > (ex.items||[]).length || nc > oc || (nc===oc && nb > ob);
+          const newBetter = !pdfC || Math.abs(pdfC-nc) <= Math.abs(pdfC-oc);
+          const fin = {
+            eChallan: parsed.eChallan||ex.eChallan||0, prevCredit: parsed.prevCredit||ex.prevCredit||0, subTotal: parsed.subTotal||ex.subTotal||0,
+            invoiceValue: parsed.invoiceValue||ex.invoiceValue||0, mrpRounding: parsed.mrpRounding||ex.mrpRounding||0, netInvoice: parsed.netInvoice||ex.netInvoice||0,
+            exciseCess: parsed.exciseCess||ex.exciseCess||0, tcs: parsed.tcs||ex.tcs||0, turnoverTax: parsed.turnoverTax||ex.turnoverTax||0,
+            profTax: parsed.profTax||ex.profTax||0, amtCredited: parsed.amtCredited||ex.amtCredited||0, eChallanRef: parsed.eChallanRef||ex.eChallanRef||'',
+            creditBalance: parsed.creditBalance||ex.creditBalance||0, invoiceQtyCases: parsed.invoiceQtyCases||0, pdfLineCases: parsed.pdfLineCases||0 };
+          if(incomplete && newBetter){
+            // stock: take the old lines out, put the new lines in
+            (ex.items||[]).forEach(it=>addToStock(it.brandName,it.brandNum,it.ptype,it.packSize,-(it.casesDel||0),it.btlRate||it.unitRate||0,-(it.btlsDel||0),it.packQty||0,it.sizeML||0));
+            parsed.items.forEach(it=>addToStock(it.brandName,it.brandNum,it.ptype,it.packSize,it.casesDel||0,it.btlRate||it.unitRate||0,it.btlsDel||0,it.packQty||0,it.sizeML||0));
+            bills[ix] = {...ex, ...fin, items: parsed.items};
+            changed.push(`${key.slice(-6)} (${fmtDate(ex.date)}): ${(ex.items||[]).length}→${parsed.items.length} items, ${oc}→${nc} cases`);
+          } else {
+            bills[ix] = {...ex, ...fin};
+            same.push(key.slice(-6));
+          }
+          sa('bills', bills);
+        } finally { CS = prevCS; }
+      }catch(e){ failed.push(f.name+' — '+(e.message||'error').slice(0,40)); }
+    }
+  }catch(e){ return say(`<span style="color:var(--red)">❌ ${esc(e.message||'Failed')}</span>`); }
+  const left = Object.entries(need).map(([k,n])=>`${k.slice(-6)} (${fmtDate(n.date)})`);
+  say(`<div style="font-size:.74rem">
+    <div style="font-weight:700;color:var(--green)">✅ ${month}: ${changed.length} bill(s) completed, ${same.length} already complete</div>
+    ${changed.map(x=>`<div>• ${esc(x)}</div>`).join('')}
+    ${left.length?`<div style="color:var(--red);margin-top:4px">⚠️ No matching PDF found in Drive for: ${esc(left.slice(0,8).join(', '))}${left.length>8?' …':''}</div>`:''}
+    ${failed.length?`<div style="color:var(--red);margin-top:4px">⚠️ ${esc(failed.slice(0,4).join('; '))}</div>`:''}</div>`);
+  try{ renderPurchaseList(); renderStockTable(); renderDash(); }catch(e){}
+  if(changed.length) toast(`✅ ${changed.length} bill(s) completed`);
+}
+
+// ── Re-read only the saved bills whose TCS is missing (fixes TCS, Net Invoice, MRP Rounding…) ──
+function _dmHintFromName(name){ const m=(name||'').match(/^[A-Za-z]?(\d{1,2})[-_.](\d{1,2})(?![\d])/); return m ? m[1].padStart(2,'0')+'-'+m[2].padStart(2,'0') : ''; }
+async function repairMissingTcs(){
+  const st = document.getElementById('gdrive-pdf-status');
+  const say = h => { if(st) st.innerHTML = h; };
+  const fm = (localStorage.getItem('lm_gdrive_pdf_folder')||'').match(/folders\/([a-zA-Z0-9_-]+)/);
+  if(!fm) return say('<span style="color:var(--red)">❌ Save the Drive folder link first</span>');
+  if(!getAppsScriptUrl()) return say('<span style="color:var(--red)">❌ Set the Apps Script URL first</span>');
+  const need = {};   // ICDC → {sid, date}
+  getStoreIds().forEach(sid=>(JSON.parse(localStorage.getItem(`lm_s${sid}_bills`))||[]).forEach(b=>{
+    if(b.icdc && !(b.tcs>0) && (b.items||[]).length) need[b.icdc.toUpperCase()] = {sid, date:b.date};
+  }));
+  const total = Object.keys(need).length;
+  if(!total) return say('<span style="color:var(--green)">✅ Every saved bill already has TCS.</span>');
+  say(`<div class="loading"><div class="spin"></div>${total} saved bill(s) have no TCS — listing the Drive folder…</div>`);
+  const fixed = [], failed = [];
+  try{
+    const r = await cloudCall({action:'listFolder', folderId: fm[1]});
+    if(!r.ok) throw new Error(r.error||'Could not list the folder');
+    const shift = (d,n)=>{ const t=new Date(d+'T00:00:00Z'); t.setUTCDate(t.getUTCDate()+n); return t.toISOString().slice(0,10); };
+    const dates = new Set(), dms = new Set();
+    Object.values(need).forEach(n=>{ for(let k=-1;k<=1;k++){ const d=shift(n.date,k); dates.add(d); dms.add(d.slice(8,10)+'-'+d.slice(5,7)); } });
+    const cands = (r.files||[]).filter(f=>{
+      if(f.tooBig) return false;
+      const d = _dateHintFromName(f.name||''); if(d) return dates.has(d);
+      const x = _dmHintFromName(f.name); return x ? dms.has(x) : false;
+    }).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,200);
+
+    for(let i=0;i<cands.length && Object.keys(need).length;i++){
+      const f = cands[i];
+      say(`<div class="loading"><div class="spin"></div>Re-reading ${i+1}/${cands.length}: ${esc(f.name.slice(0,28))} · fixed ${fixed.length} of ${total}</div>`);
+      try{
+        const fr = await cloudCall({action:'getFile', fileId:f.id});
+        if(!fr.ok || !fr.base64) throw new Error(fr.error||'Download failed');
+        const bin = atob(fr.base64), buf = new Uint8Array(bin.length);
+        for(let j=0;j<bin.length;j++) buf[j] = bin.charCodeAt(j);
+        const parsed = await extractPDF(new File([new Blob([buf],{type:'application/pdf'})], f.name, {type:'application/pdf'}));
+        const key = (parsed?.icdc||'').toUpperCase();
+        if(!key || !need[key]) continue;
+        if(!(parsed.tcs>0)){ failed.push(`${key.slice(-6)} (PDF has no TCS)`); delete need[key]; continue; }
+        const {sid} = need[key], prevCS = CS; CS = sid;
+        try{
+          const bills = ga('bills'), ix = bills.findIndex(b=>(b.icdc||'').toUpperCase()===key);
+          if(ix>=0){
+            const ex = bills[ix];
+            bills[ix] = {...ex,
+              eChallan: parsed.eChallan||ex.eChallan||0, prevCredit: parsed.prevCredit||ex.prevCredit||0,
+              subTotal: parsed.subTotal||ex.subTotal||0, invoiceValue: parsed.invoiceValue||ex.invoiceValue||0,
+              mrpRounding: parsed.mrpRounding||ex.mrpRounding||0, netInvoice: parsed.netInvoice||ex.netInvoice||0,
+              exciseCess: parsed.exciseCess||ex.exciseCess||0, tcs: parsed.tcs, turnoverTax: parsed.turnoverTax||ex.turnoverTax||0,
+              profTax: parsed.profTax||ex.profTax||0, amtCredited: parsed.amtCredited||ex.amtCredited||0,
+              eChallanRef: parsed.eChallanRef||ex.eChallanRef||'', creditBalance: parsed.creditBalance||ex.creditBalance||0 };
+            sa('bills', bills); fixed.push(`${key.slice(-6)} (${fmtDate(ex.date)}) TCS ${fmtR(parsed.tcs)}`);
+          }
+        } finally { CS = prevCS; }
+        delete need[key];
+      }catch(e){ failed.push(f.name+' — '+(e.message||'error').slice(0,40)); }
+    }
+  }catch(e){ return say(`<span style="color:var(--red)">❌ ${esc(e.message||'Failed')}</span>`); }
+  const left = Object.entries(need).map(([k,n])=>`${k.slice(-6)} (${fmtDate(n.date)})`);
+  say(`<div style="font-size:.74rem">
+    <div style="color:var(--green);font-weight:700">✅ Fixed ${fixed.length} of ${total} bill(s)</div>
+    ${fixed.slice(0,12).map(x=>`<div>• ${esc(x)}</div>`).join('')}${fixed.length>12?`<div>+ ${fixed.length-12} more</div>`:''}
+    ${left.length?`<div style="color:var(--red);margin-top:4px">⚠️ No matching PDF found in Drive for: ${esc(left.slice(0,8).join(', '))}${left.length>8?' …':''}</div>`:''}
+    ${failed.length?`<div style="color:var(--red);margin-top:4px">⚠️ ${esc(failed.slice(0,4).join('; '))}</div>`:''}</div>`);
+  if(fixed.length){ try{ renderPurchaseList(); renderDash(); }catch(e){} toast(`✅ TCS fixed on ${fixed.length} bill(s)`); }
+}
+
 // ── Why wasn't a Drive file imported? (read-only) ────────────────────────────
 async function diagnoseDrive(){
   const st = document.getElementById('gdrive-pdf-status');
@@ -7444,6 +7917,7 @@ async function importMatchingDrive(){
               exciseCess: parsed.exciseCess||0, tcs: parsed.tcs||0, turnoverTax: parsed.turnoverTax||0,
               profTax: parsed.profTax||0, amtCredited: parsed.amtCredited||0,
               eChallanRef: parsed.eChallanRef||'', creditBalance: parsed.creditBalance||parsed.amtCredited||0,
+            invoiceQtyCases: parsed.invoiceQtyCases||0, pdfLineCases: parsed.pdfLineCases||0,
               storeNum: target
             });
             sa('bills', bills);
@@ -7632,13 +8106,16 @@ async function fetchGdrivePDFs(refetchAll){
             exciseCess: parsed.exciseCess||0, tcs: parsed.tcs||0, turnoverTax: parsed.turnoverTax||0,
             profTax: parsed.profTax||0, amtCredited: parsed.amtCredited||0,
             eChallanRef: parsed.eChallanRef||'', creditBalance: parsed.creditBalance||parsed.amtCredited||0,
+            invoiceQtyCases: parsed.invoiceQtyCases||0, pdfLineCases: parsed.pdfLineCases||0,
             storeNum: targetStore
           };
           bills.push(newBill);
           sa('bills', bills);
           (parsed.items||[]).forEach(it => addToStock(it.brandName,it.brandNum,it.ptype,it.packSize,it.casesDel,it.btlRate||it.unitRate||0,it.btlsDel));
           saved++;
-          if(log) log.innerHTML = `🆕 New: ${f.name.slice(0,25)}<br>` + log.innerHTML;
+          { const ic=(parsed.items||[]).reduce((a,it)=>a+(it.casesDel||0),0), pc=parsed.pdfLineCases||parsed.invoiceQtyCases||0;
+            const warn = pc>0 && Math.abs(pc-ic)>=1 ? ` <span style="color:var(--red)">⚠️ ${ic} cases vs PDF ${pc}</span>` : '';
+            if(log) log.innerHTML = `🆕 New: ${f.name.slice(0,25)}${warn}<br>` + log.innerHTML; }
         } else {
           skipped++;
         }
