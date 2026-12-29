@@ -244,7 +244,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div class="sp-logo">🥃</div>
   <div class="sp-title">Wines Manager</div>
   <div class="sp-sub">Telangana Excise · ICDC Bills</div>
-  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.15 · 14 Dec 2026</div>
+  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.18 · 29 Dec 2026</div>
   <div class="sp-bar"><div class="sp-fill"></div></div>
 </div>
 
@@ -253,7 +253,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div id="store-btns" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="store-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
   <div id="topbar-date" style="white-space:nowrap"></div>
-  <div id="app-ver-badge" title="Built: 14 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.15 · 141226</div>
+  <div id="app-ver-badge" title="Built: 29 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.18 · 291226</div>
 </div>
 
 <!-- MAIN -->
@@ -444,6 +444,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
     <button class="pill" id="stk-tab-today" onclick="switchStockTab('today',this)">🌙 Today's Closing</button>
     <button class="pill" id="stk-tab-closing" onclick="switchStockTab('closing',this)">📅 Closing History</button>
     <button class="pill" id="stk-tab-mrp" onclick="switchStockTab('mrp',this)">💰 MRP Price List</button>
+    <button class="pill" id="stk-tab-cost" onclick="switchStockTab('cost',this)">💵 Cost &amp; Profit</button>
     <button class="pill" id="stk-tab-tally" onclick="switchStockTab('tally',this)">🧮 Bill Tally</button>
   </div>
 
@@ -528,6 +529,31 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
           <tbody id="mrp-tbody"></tbody>
         </table>
       </div>
+    </div>
+  </div>
+
+  <!-- ── Cost & Profit (per bottle) Tab ── -->
+  <div id="stk-panel-cost" style="display:none">
+    <div class="card" style="margin-top:10px">
+      <div class="card-hd">💵 Cost &amp; Profit — per bottle</div>
+      <div style="font-size:.72rem;color:var(--t3);margin-bottom:8px">
+        Every figure is for <b>one bottle</b>, for the brands in this shop's stock. Cost = Issue Price + Special Margin (MRP rounding) + Special Excise Cess + TCS.
+        Profit % is on MRP. Retail Shop Excise Turnover Tax is not included.
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+        <input id="cost-search" class="fc" type="search" placeholder="🔍 Search brand…" style="flex:1;min-width:140px;max-width:240px;padding:5px 10px;font-size:.8rem" oninput="renderCostTable()">
+        <select id="cost-type" class="fc" style="width:auto;padding:5px 8px;font-size:.78rem" onchange="renderCostTable()">
+          <option value="all">All types</option><option value="IML">IML/IMFL</option><option value="Beer">Beer</option><option value="Duty Paid">Duty Paid</option>
+        </select>
+        <label style="font-size:.74rem;color:var(--t2)">TCS %
+          <input id="cost-tcs" class="fc" type="number" step="0.1" min="0" style="width:60px;padding:4px 6px;text-align:right;font-size:.78rem" onchange="setCostTcs(this.value)"></label>
+        <button class="btn btn-xs btn-gold" onclick="exportCostExcel()">⬇️ Excel</button>
+      </div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Brand</th><th class="num">Issue ₹</th><th class="num">Margin ₹</th><th class="num">Net ₹</th><th class="num">Cess ₹</th><th class="num">TCS ₹</th><th class="num">Cost ₹</th><th class="num">MRP ₹</th><th class="num">Profit ₹</th><th class="num">Profit %</th></tr></thead>
+        <tbody id="cost-tbody"></tbody>
+      </table></div>
+      <div id="cost-note" style="font-size:.68rem;color:var(--t3);margin-top:8px"></div>
     </div>
   </div>
 
@@ -1084,8 +1110,8 @@ const STORE_INFO = loadStoreInfo();
 // Safe STORE_INFO accessor — handles both numeric and string keys
 function SI(id){ return STORE_INFO[id] || STORE_INFO[String(id)] || STORE_INFO[Number(id)] || {name:'Store '+id,short:'Store '+id,code:'',lic:''}; }
 
-const APP_VERSION = 'v14.15';
-const APP_BUILD   = '14 Dec 2026';
+const APP_VERSION = 'v14.18';
+const APP_BUILD   = '29 Dec 2026';
 let CS = getStoreIds()[0]; // current store — first store by default
 let mnRowCount = 1;
 let currentRpt = 'brandwise';
@@ -2351,6 +2377,10 @@ async function extractPDF(file){
 
   // Use fallback parser primarily; coordinate parser only if fallback finds nothing
   bill.items = fbItems.length > 0 ? fbItems : coordItems;
+  // Newer TSBCL print layout (rates shown without decimals, e.g. "2602 /" and a total of 5204):
+  // the two parsers above find nothing there. Try the dedicated parser ONLY in that case,
+  // so every bill that already reads correctly goes through exactly the same code as before.
+  if(bill.items.length === 0) bill.items = parseICDCItemsWholeRupee(allPageLines);
 
   // Dedup
   const seenMerged = new Set();
@@ -2491,6 +2521,36 @@ async function extractPDF(file){
   return bill;
 }
 
+
+
+// ── Parser for the newer layout where rates/totals print as whole rupees ──────
+// Only called when the standard parsers return no items (see extractPDF).
+function parseICDCItemsWholeRupee(lines){
+  const num = t => parseFloat(String(t).replace(/,/g,''));
+  const itemRe = /^\s*(\d{1,3})\s+(?:.*?\s)?(Beer|IML|Duty\s*Paid)\s+([A-Z])\s+(\d+)\s+(\d+)\s+(\d[\d,]*(?:\.\d+)?)\s*$/i;
+  const headRe = /(\d+)\s*\/\s*(\d+)\s+(\d[\d,]*(?:\.\d+)?)\s*\/\s*$/;
+  const out = [];
+  for(let i=0;i<lines.length;i++){
+    const m = lines[i].match(itemRe); if(!m) continue;
+    let h = null, hj = -1;
+    for(let j=i-1;j>=Math.max(0,i-3);j--){ h = lines[j].match(headRe); if(h){ hj=j; break; } }
+    if(!h) continue;
+    // brand code: start of the pack line, or beside the S.No on the item line ("11 0605 (9) IML G ...")
+    const cm = lines[hj].match(/^\s*(\d{4})\b/) || lines[i].match(/\b(\d{4})\s*\(\d+\)/)
+            || (lines[hj-1]||'').match(/^\s*(\d{4})\b/);
+    if(!cm) continue;
+    const code = cm[1], packQty = parseInt(h[1]), sizeML = parseInt(h[2]);
+    const casesDel = parseInt(m[4]), btlsDel = parseInt(m[5]), total = num(m[6]);
+    const ptype = /beer/i.test(m[2]) ? 'Beer' : /duty/i.test(m[2]) ? 'Duty Paid' : 'IML';
+    const pd = (typeof getPriceData==='function') ? getPriceData(code, sizeML, packQty) : null;
+    const mrp = pd && pd[2] ? pd[2] : 0;
+    const nm = pd && pd[6] && pd[6].length > 2 ? pd[6] : `${code} (${packQty})`;
+    out.push({ brandNum:`${code} (${packQty})`, brandName:nm, nameFromPdf:false, ptype, ppack:m[3],
+      packSize:`${packQty}/${sizeML}ml`, packQty, sizeML, casesDel, btlsDel,
+      btlRate:mrp, unitRate:mrp, caseRate:num(h[3]), total });
+  }
+  return out;
+}
 
 // ── COORDINATE-AWARE ITEM ROW EXTRACTOR ──────────────────────────────────────
 // Ground truth from actual PDFs:
@@ -3368,7 +3428,7 @@ function parseICDCHeader(text, rawText){
   // TCS
   bill.tcs         = money(/\bTCS\s*(?:\(\s*[\d.]+\s*%\s*\))?[:\s]*([\d,]+\.?\d*)/);
   // New-format bills (Sep 2026+): "Retail Shop Excise Turnover Tax" is a further deduction
-  bill.turnoverTax = money(/Retail\s*Shop\s*Excise\s*Turnover\s*(?:Tax)?[:\s]*([\d,]+\.\d{2})/i);
+  bill.turnoverTax = money(/Retail\s*Shop\s*Excise\s*Turnover\s*(?:Tax)?[:\s]*([\d,]+(?:\.\d{2})?)/i);
 
   // Professional Tax
   bill.profTax     = money(/[Pp]rofessional\s*[Tt]ax[:\s]*([\d,]+\.?\d*)/);
@@ -3382,7 +3442,9 @@ function parseICDCHeader(text, rawText){
 
   // Credit Balance — "Retailer Credit Balance: Rs.91,692.39"
   // This is what remains after: subTotal - netInvoice - exciseCess - tcs - profTax
-  const creditBalM = text.match(/Retailer\s*Credit\s*Balance[^:]*:\s*Rs\.?\s*([\d,]+\.?\d*)/i);
+  const creditBalM = text.match(/Retailer\s*Credit\s*Balance[^:]*:\s*Rs\.?\s*([\d,]+\.?\d*)/i)
+    // Newer layout labels the same figure "Amount Credited (to Licensee Account): Rs.2094.83"
+    || text.match(/Amount\s*Credited[^:]*:\s*Rs\.?\s*([\d,]+\.?\d*)/i);
   bill.creditBalance = creditBalM
     ? parseFloat(creditBalM[1].replace(/,/g,''))
     : (bill.subTotal - bill.netInvoice - bill.exciseCess - bill.tcs - (bill.turnoverTax||0) - bill.profTax) || 0;
@@ -3547,15 +3609,104 @@ function addStockItem(){
 
 // ── Stock tab switch ──────────────────────────────────────────────────────────
 function switchStockTab(tab, btn){
-  document.querySelectorAll('#stk-tab-current,#stk-tab-today,#stk-tab-closing,#stk-tab-mrp').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('#stk-tab-current,#stk-tab-today,#stk-tab-closing,#stk-tab-mrp,#stk-tab-cost,#stk-tab-tally').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
-  document.getElementById('stk-panel-current').style.display = tab==='current' ? 'block':'none';
-  document.getElementById('stk-panel-today').style.display   = tab==='today'   ? 'block':'none';
-  document.getElementById('stk-panel-closing').style.display = tab==='closing' ? 'block':'none';
-  document.getElementById('stk-panel-mrp').style.display     = tab==='mrp'     ? 'block':'none';
+  ['current','today','closing','mrp','cost','tally'].forEach(t=>{
+    const p = document.getElementById('stk-panel-'+t); if(p) p.style.display = tab===t ? 'block':'none';
+  });
   if(tab==='closing'){ document.getElementById('clog-date').value=today(); renderClosingHistory(); }
   if(tab==='mrp') renderMRPTable();
   if(tab==='today') renderTodayClosing();
+  if(tab==='cost') renderCostTable();
+  if(tab==='tally' && typeof renderBillTally==='function') renderBillTally();
+}
+
+// ── COST & PROFIT PER BOTTLE (Stock tab) ─────────────────────────────────────
+function getTcsRate(){ const v=parseFloat(localStorage.getItem('lm_tcs_rate')); return isNaN(v)?2:v; }
+function setCostTcs(v){ const n=parseFloat(v); localStorage.setItem('lm_tcs_rate', String(isNaN(n)?2:n)); renderCostTable(); }
+function setCostCess(key, v){
+  const n = parseFloat(v);
+  if(n>0) tallycessMap[key]=n; else delete tallycessMap[key];
+  localStorage.setItem('lm_tally_cess', JSON.stringify(tallycessMap));
+  renderCostTable();
+}
+// Cess per bottle learned from this shop's saved bills (latest bill wins): { "bn_sizeML": rate }
+function learnedCessFromBills(){
+  const out = {};
+  const bills = [...(ga('bills')||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  bills.forEach(b=>{
+    const r = b.exciseCessRateByItem || {};
+    (b.items||[]).forEach((it,i)=>{
+      const rate = parseFloat(r[i]); if(!(rate>0)) return;
+      const bn = String(it.brandNum||it.bnum||'').replace(/\s*\(.*\)/,'').replace(/^0+/,'');
+      const sz = it.sizeML || parseInt((it.packSize||'').split('/')[1]) || 0;
+      const k = bn+'_'+sz; if(out[k]===undefined) out[k]=rate;
+    });
+  });
+  return out;
+}
+function costRows(){
+  const rate = getTcsRate()/100, learned = learnedCessFromBills();
+  const q = (document.getElementById('cost-search')?.value||'').trim().toLowerCase();
+  const tf = document.getElementById('cost-type')?.value||'all';
+  return Object.values(getStock()).filter(s=>{
+    if(tf!=='all' && s.ptype!==tf) return false;
+    if(q){ const nm=cleanBrandName(s.name,s.bnum).toLowerCase(); if(!nm.includes(q) && !(s.bnum||'').toLowerCase().includes(q)) return false; }
+    return true;
+  }).map(s=>{
+    const code4 = ((s.bnum||'').match(/^(\d{4})/)||[])[1] || extractCodeFromName(s.name) || '';
+    const pm = (s.packSize||'').match(/(\d+)\s*\/\s*(\d+)/);
+    const pq = s.packQty || (pm?parseInt(pm[1]):0), ml = s.sizeML || (pm?parseInt(pm[2]):0);
+    const pd = code4 ? getPriceData(code4, ml, pq) : null;
+    const row = {name:cleanBrandName(s.name,s.bnum), code:code4, pack:s.packSize||'', ptype:s.ptype||'', ml, found:!!(pd && pd[0]>0)};
+    if(!row.found) return row;
+    const per = pd[3] || pq || 1;
+    row.issue = pd[0]/per; row.margin = pd[1]||0; row.net = row.issue+row.margin; row.mrp = pd[2]||0;
+    const bn = code4.replace(/^0+/,''), key = bn+'_'+ml;
+    if(tallycessMap[key]!==undefined){ row.cess=tallycessMap[key]; row.src='brand'; }
+    else if(learned[key]!==undefined){ row.cess=learned[key]; row.src='bill'; }
+    else if(cessBySizeMap[ml]!==undefined){ row.cess=cessBySizeMap[ml]; row.src='size'; }
+    else { row.cess=0; row.src='none'; }
+    row.key = key;
+    row.tcs = row.net*rate; row.cost = row.net+row.cess+row.tcs;
+    row.profit = row.mrp-row.cost; row.pct = row.mrp ? row.profit/row.mrp*100 : 0;
+    return row;
+  }).sort((a,b)=>a.name.localeCompare(b.name)||a.pack.localeCompare(b.pack));
+}
+function renderCostTable(){
+  const tb = document.getElementById('cost-tbody'); if(!tb) return;
+  const t = document.getElementById('cost-tcs'); if(t && document.activeElement!==t) t.value = getTcsRate();
+  const rows = costRows(), f2 = n=>(Math.round(n*100)/100).toFixed(2);
+  if(!rows.length){ tb.innerHTML='<tr><td colspan="10"><div class="empty">No stock items</div></td></tr>'; return; }
+  const tag = {brand:'your rate',bill:'from bill',size:'size default',none:'not set'};
+  tb.innerHTML = rows.map(r=>{
+    const nm = `<td><div style="font-weight:600;font-size:.78rem">${esc(r.name)}</div><div style="font-size:.62rem;color:var(--t3)">${esc(r.code)} · ${esc(r.pack)}</div></td>`;
+    if(!r.found) return `<tr>${nm}<td colspan="9" style="font-size:.7rem;color:var(--t3)">Not in the TSBCL price list</td></tr>`;
+    const col = r.profit<0?'var(--red)':'var(--green)';
+    return `<tr>${nm}
+      <td class="num">${f2(r.issue)}</td><td class="num">${f2(r.margin)}</td><td class="num">${f2(r.net)}</td>
+      <td class="num"><input class="fc" type="number" step="0.01" value="${r.cess||''}" placeholder="0" style="width:56px;padding:2px 4px;text-align:right;font-size:.74rem" onchange="setCostCess('${r.key}',this.value)"><div style="font-size:.56rem;color:${r.src==='none'?'var(--red)':'var(--t3)'}">${tag[r.src]}</div></td>
+      <td class="num">${f2(r.tcs)}</td><td class="num" style="font-weight:700">${f2(r.cost)}</td><td class="num">${f2(r.mrp)}</td>
+      <td class="num" style="font-weight:700;color:${col}">${f2(r.profit)}</td><td class="num" style="font-weight:700;color:${col}">${r.pct.toFixed(1)}%</td></tr>`;
+  }).join('');
+  const missing = rows.filter(r=>r.found && r.src==='none').length;
+  document.getElementById('cost-note').textContent = (missing?`${missing} item(s) have no cess rate yet (shown in red): type it in the Cess column and it is remembered for that brand and size. `:'')
+    + 'Cess uses your saved brand rate first, then the rate on your latest saved bill for that brand and size, then the size default.';
+}
+function exportCostExcel(){
+  if(typeof XLSX==='undefined'){ toast('Excel library not loaded'); return; }
+  const rows = costRows(); if(!rows.length){ toast('Nothing to export'); return; }
+  const cols = ['Brand Code','Brand Name','Pack','Type','Issue Price / btl','Special Margin / btl','Net Invoice / btl','Cess / btl','TCS / btl','Total Cost / btl','MRP / btl','Profit / btl','Profit % on MRP','Cess source'];
+  const r2 = n=>Math.round(n*100)/100;
+  const body = rows.map(r=> r.found ? [r.code,r.name,r.pack,r.ptype,r2(r.issue),r2(r.margin),r2(r.net),r2(r.cess),r2(r.tcs),r2(r.cost),r2(r.mrp),r2(r.profit),r2(r.pct)/100,r.src]
+                                    : [r.code,r.name,r.pack,r.ptype,'Not in price list']);
+  const aoa = [[`Cost & Profit per bottle — ${SI(CS).name}`],[`Date: ${fmtDate(today())}   TCS ${getTcsRate()}%   Retail Shop Excise Turnover Tax not included`],[],cols,...body];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = cols.map((c,i)=>({wch:i===1?38:Math.max(c.length+2,12)}));
+  for(let i=0;i<body.length;i++){ const c=ws[XLSX.utils.encode_cell({r:4+i,c:12})]; if(c && typeof c.v==='number') c.z='0.0%'; }
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cost per bottle');
+  XLSX.writeFile(wb, `CostProfit_${SI(CS).short.replace(/\s+/g,'_')}_${today()}.xlsx`);
+  toast('✅ Excel exported!');
 }
 
 let stockFilter = 'all';
@@ -6143,12 +6294,14 @@ function rptBrandWise(bills, from, to){
 // Tap a brand in the Brand-wise report → every date it was billed, with cases + loose bottles
 function showBrandDates(i){
   const b = (window._brandRows||[])[i]; if(!b) return;
-  const showStore = !!window._brandRowsAllStores && getStoreIds().length>1;
-  const lines = [...b.lines].sort((x,y)=> x.date.localeCompare(y.date) || (x.icdc||'').localeCompare(y.icdc||''));
+  renderBrandLines(b.name, b.brandCode, b.lines, !!window._brandRowsAllStores && getStoreIds().length>1);
+}
+function renderBrandLines(name, code, linesIn, showStore){
+  const lines = [...linesIn].sort((x,y)=> x.date.localeCompare(y.date) || (x.icdc||'').localeCompare(y.icdc||''));
   const tc = lines.reduce((a,l)=>a+l.cases,0), tb = lines.reduce((a,l)=>a+l.btls,0);
   const dates = new Set(lines.map(l=>l.date)).size;
   const q = (c,bt)=> `${c} case${c===1?'':'s'}${bt?` + ${bt} btl${bt===1?'':'s'}`:''}`;
-  document.getElementById('bd-title').textContent = `${b.name}${b.brandCode?' · '+b.brandCode:''}`;
+  document.getElementById('bd-title').textContent = `${name}${code?' · '+code:''}`;
   document.getElementById('bd-sub').textContent = `${dates} billing date${dates===1?'':'s'} · total ${q(tc,tb)}`;
   document.getElementById('bd-body').innerHTML = lines.length ? `
     <div class="tbl-wrap"><table>
@@ -6164,6 +6317,10 @@ function showBrandDates(i){
       <tr style="font-weight:700;background:var(--s3)"><td colspan="${showStore?3:2}">TOTAL</td><td class="num" style="color:var(--gold2)">${tc}</td><td class="num">${tb}</td><td></td></tr>
       </tbody></table></div>` : '<div class="empty">No billing lines</div>';
   openM('m-branddates');
+}
+function showCtBrandDates(k){
+  const d = (window._ctLines||{})[k]; if(!d) return;
+  renderBrandLines(d.name, /^\d{4}$/.test(k)?k:'', d.lines, getStoreIds().length>1);
 }
 
 let brandSortDir = {};
@@ -6595,54 +6752,84 @@ const ctFmtBal = (bal,pq)=>{ let c=Math.floor(bal+1e-9), b=Math.round((bal-c)*pq
 
 function rptCompany(bills, from, to){
   const cfg = getCompanyCfg(), month = from.slice(0,7), monthOk = to.slice(0,7)===month;
-  const stores = rptStore==='all' ? getStoreIds() : [Number(rptStore)];
-  const multi = stores.length>1;
+  const ids = getStoreIds(), stores = ids.map(String);
+  const shops = stores.slice(0,2);                       // first shop gets the typed balance, the second takes the rest
   const sName = id => STORE_INFO[id]?.short || ('Store '+id);
+  // always use every shop's bills so the combined figures are complete
+  const prevCS = CS, allBills = [];
+  ids.forEach(id=>{ CS = id; (ga('bills')||[]).filter(b=>b.date>=from && b.date<=to).forEach(b=>allBills.push(Object.assign({},b,{_store:id}))); });
+  CS = prevCS;
 
-  // billed per brand per shop (from the bills in the chosen range)
-  const billed = {}, pq = {};
-  bills.forEach(b=>{ const sid = String(b._store||CS);
+  const billed = {}, pq = {}, lines = {};
+  allBills.forEach(b=>{ const sid = String(b._store);
     (b.items||[]).forEach(it=>{ const k=ctBrandKey(it), c=it.casesDel||0, bt=it.btlsDel||0; if(!c && !bt) return;
       const q = ctPackQty(it); pq[k] = pq[k]||q;
       const e = ((billed[k] = billed[k]||{})[sid] = billed[k][sid]||{cases:0,btls:0,eq:0});
-      e.cases += c; e.btls += bt; e.eq += c + bt/q; }); });
-  const tgt = (cfg.targets[month]||{});
-  const assigned = new Set(cfg.companies.flatMap(c=>c.brands));
+      e.cases += c; e.btls += bt; e.eq += c + bt/q;
+      (lines[k] = lines[k]||[]).push({date:b.date, store:b._store, icdc:b.icdc, pack:it.packSize, cases:c, btls:bt}); }); });
+  const tm = cfg.targets[month]||{};
+  const allowed = new Set(cfg.companies.flatMap(c=>c.brands));
   const names = ctAllBrands();
-  const unassigned = Object.keys(billed).filter(k=>!assigned.has(k));
+  const unassigned = Object.keys(billed).filter(k=>!allowed.has(k));
   const cell = 'font-size:.72rem;white-space:nowrap';
   const excel = [];
+  window._ctLines = {};
+
+  const B = (k,sid)=> (billed[k]||{})[sid] || {cases:0,btls:0,eq:0};
+  const tot = k => { const comb = (tm.all||{})[k]; if(comb>0) return +comb; return stores.reduce((a,s)=>a+(+((tm[s]||{})[k]||0)),0); };
+  const eqAll = k => stores.reduce((a,s)=>a+B(k,s).eq,0);
+  const bq = (c,bt)=> (c||bt) ? `${c} cs${bt?` + ${bt}`:''}` : '—';
+  const balTxt = (bal,q,has)=> !has ? '—' : bal>0.0001 ? ctFmtBal(bal,q) : (bal<-0.0001 ? '✓ +'+ctFmtBal(-bal,q) : '✓ done');
+  const balCol = (bal,has)=> !has ? 'var(--t3)' : bal>0.0001 ? 'var(--red)' : 'var(--green)';
+  const inp = (val,fn)=>`<input type="number" min="0" step="any" inputmode="decimal" value="${val}" placeholder="0"
+       style="width:62px;text-align:right;font-size:.78rem;padding:3px 4px;border:1px solid var(--border,#ddd);border-radius:6px;background:var(--bg2)" onchange="${fn}">`;
+  const th = (t,n)=>`<th class="num" style="font-size:.62rem${n?';text-align:center':''}">${t}</th>`;
 
   const companyHtml = cfg.companies.map((co,ci)=>{
-    const tot = {}; stores.forEach(sid=>tot[sid]={t:0,cases:0,btls:0,eq:0}); const all={t:0,cases:0,btls:0,eq:0};
-    const rows = co.brands.map(k=>{
-      const q = pq[k]||12; let allT=0, allC=0, allB=0, allEq=0;
-      const cells = stores.map(sid=>{
-        const t = +((tgt[sid]||{})[k]||0), e = (billed[k]||{})[String(sid)]||{cases:0,btls:0,eq:0};
-        allT+=t; allC+=e.cases; allB+=e.btls; allEq+=e.eq;
-        tot[sid].t+=t; tot[sid].cases+=e.cases; tot[sid].btls+=e.btls; tot[sid].eq+=e.eq;
-        const bal = t - e.eq;
-        excel.push({Company:co.name, Brand:ctBrandName(k,names[k]), Code:/^\d{4}$/.test(k)?k:'', Shop:sName(sid), Month:month, 'Target (cases)':t, 'Billed cases':e.cases, 'Billed loose btls':e.btls, 'Balance (cases)': t? +bal.toFixed(2):''});
-        return `<td class="num"><input type="number" min="0" step="0.5" inputmode="decimal" value="${t||''}" placeholder="0"
-                   style="width:58px;text-align:right;font-size:.78rem;padding:3px 4px;border:1px solid var(--border,#ddd);border-radius:6px;background:var(--bg2)"
-                   onchange="setBrandTarget('${month}','${sid}','${k}',this.value)"></td>
-                <td class="num" style="${cell}">${e.cases||e.btls?`${e.cases} cs${e.btls?` + ${e.btls}`:''}`:'—'}</td>
-                <td class="num" style="${cell};font-weight:700;color:${!t?'var(--t3)':bal>0.0001?'var(--red)':'var(--green)'}">${!t?'—':bal>0.0001?ctFmtBal(bal,q):(bal<-0.0001?'✓ +'+ctFmtBal(-bal,q):'✓ done')}</td>`;
-      }).join('');
-      all.t+=allT; all.cases+=allC; all.btls+=allB; all.eq+=allEq;
-      const balAll = allT - allEq;
-      const totCells = multi ? `<td class="num" style="${cell};background:var(--s3)">${allT||'—'}</td>
-        <td class="num" style="${cell};background:var(--s3)">${allC||allB?`${allC} cs${allB?` + ${allB}`:''}`:'—'}</td>
-        <td class="num" style="${cell};background:var(--s3);font-weight:700;color:${!allT?'var(--t3)':balAll>0.0001?'var(--red)':'var(--green)'}">${!allT?'—':balAll>0.0001?ctFmtBal(balAll,q):(balAll<-0.0001?'✓ +'+ctFmtBal(-balAll,q):'✓ done')}</td>` : '';
-      return `<tr><td style="font-size:.74rem;font-weight:600;min-width:130px">${esc(ctBrandName(k,names[k]))}
-          ${/^\d{4}$/.test(k)?`<span style="font-size:.62rem;color:var(--t3);font-family:monospace;margin-left:3px">${k}</span>`:''}
-          <span onclick="removeBrandFromCompany(${ci},'${k}')" style="color:var(--t3);cursor:pointer;margin-left:4px" title="Remove from company">✕</span></td>${cells}${totCells}</tr>`;
+    const name = k => ctBrandName(k,names[k]);
+    const brandCell = k => { window._ctLines[k] = {name:name(k), lines:lines[k]||[]};
+      return `<td style="font-size:.74rem;font-weight:600;min-width:130px"><span style="cursor:pointer;text-decoration:underline dotted" onclick="showCtBrandDates('${k}')">${esc(name(k))}</span>
+        ${/^\d{4}$/.test(k)?`<span style="font-size:.62rem;color:var(--t3);font-family:monospace;margin-left:3px">${k}</span>`:''}
+        <span onclick="removeBrandFromCompany(${ci},'${k}')" style="color:var(--t3);cursor:pointer;margin-left:4px" title="Remove from company">✕</span></td>`; };
+    let gT=0, gE=0;
+    // ── 1. combined
+    const rowsC = co.brands.map(k=>{
+      const q = pq[k]||12, T = tot(k), E = eqAll(k), bal = T-E; gT+=T; gE+=Math.min(E,T||E);
+      const cs = stores.reduce((a,s)=>a+B(k,s).cases,0), bt = stores.reduce((a,s)=>a+B(k,s).btls,0);
+      excel.push({Company:co.name, Section:'Combined', Brand:name(k), Code:/^\d{4}$/.test(k)?k:'', Month:month, 'Target (cases)':T||'', 'Billed cases':cs, 'Billed loose btls':bt, 'Balance (cases)':T?+bal.toFixed(2):''});
+      return `<tr>${brandCell(k)}
+        <td class="num">${inp(T||'',`setBrandTarget('${month}','${k}',this.value)`)}</td>
+        <td class="num" style="${cell}">${bq(cs,bt)}</td>
+        <td class="num" style="${cell};font-weight:700;color:${balCol(bal,T)}">${balTxt(bal,q,T)}</td></tr>`;
     }).join('');
-    const tb = multi ? '' : '';
-    const totRow = co.brands.length ? `<tr style="font-weight:700;background:var(--s3)"><td>TOTAL</td>
-        ${stores.map(sid=>{ const t=tot[sid], bal=t.t-t.eq; return `<td class="num" style="${cell}">${t.t||'—'}</td><td class="num" style="${cell}">${t.cases} cs${t.btls?` + ${t.btls}`:''}</td><td class="num" style="${cell};color:${!t.t?'var(--t3)':bal>0.0001?'var(--red)':'var(--green)'}">${!t.t?'—':bal>0.0001?bal.toFixed(1)+' cs':'✓'}</td>`; }).join('')}
-        ${multi?`<td class="num" style="${cell}">${all.t||'—'}</td><td class="num" style="${cell}">${all.cases} cs${all.btls?` + ${all.btls}`:''}</td><td class="num" style="${cell};color:${!all.t?'var(--t3)':(all.t-all.eq)>0.0001?'var(--red)':'var(--green)'}">${!all.t?'—':(all.t-all.eq)>0.0001?(all.t-all.eq).toFixed(1)+' cs':'✓'}</td>`:''}</tr>` : '';
-    const pct = all.t ? Math.min(100, Math.round(all.eq/all.t*100)) : null;
+    const sumT = co.brands.reduce((a,k)=>a+tot(k),0), sumE = co.brands.reduce((a,k)=>a+eqAll(k),0);
+    const sumCs = co.brands.reduce((a,k)=>a+stores.reduce((x,s)=>x+B(k,s).cases,0),0), sumBt = co.brands.reduce((a,k)=>a+stores.reduce((x,s)=>x+B(k,s).btls,0),0);
+    const pct = sumT ? Math.min(100, Math.round(sumE/sumT*100)) : null;
+    const totC = co.brands.length ? `<tr style="font-weight:700;background:var(--s3)"><td>TOTAL</td><td class="num" style="${cell}">${sumT||'—'}</td><td class="num" style="${cell}">${bq(sumCs,sumBt)}</td>
+        <td class="num" style="${cell};color:${balCol(sumT-sumE,sumT)}">${!sumT?'—':(sumT-sumE)>0.0001?(sumT-sumE).toFixed(1)+' cs':'✓'}</td></tr>` : '';
+
+    // ── 2. per shop (first shop: type the balance; second shop: takes the rest)
+    const shopTable = (sid, idx)=>{
+      let sT=0, sCs=0, sBt=0, sEq=0;
+      const rows = co.brands.map(k=>{
+        const q = pq[k]||12, T = tot(k), e = B(k,sid), S1 = (tm[shops[0]]||{})[k];
+        const has = T>0 && S1!==undefined;
+        const shopT = has ? (idx===0 ? +S1 : T - S1) : 0, bal = shopT - e.eq;
+        sT+=shopT; sCs+=e.cases; sBt+=e.btls; sEq+=e.eq;
+        excel.push({Company:co.name, Section:sName(sid), Brand:name(k), Code:/^\d{4}$/.test(k)?k:'', Month:month, 'Target (cases)':has?+shopT.toFixed(2):'', 'Billed cases':e.cases, 'Billed loose btls':e.btls, 'Balance (cases)':has?+bal.toFixed(2):''});
+        const balCell = idx===0
+          ? `${inp(has?+Math.max(0,bal).toFixed(2):'', `setShopBalance('${month}','${k}',this.value,${e.eq})`)}<div style="font-size:.62rem;color:var(--t3)">${has?balTxt(bal,q,true):'enter share'}</div>`
+          : `<span style="font-weight:700;color:${balCol(bal,has)}">${has?balTxt(bal,q,true):(T?'set '+esc(sName(shops[0]))+' first':'—')}</span>`;
+        return `<tr>${brandCell(k)}<td class="num" style="${cell}">${bq(e.cases,e.btls)}</td><td class="num" style="${cell}">${balCell}</td></tr>`;
+      }).join('');
+      const bal = sT - sEq;
+      const tr = co.brands.length ? `<tr style="font-weight:700;background:var(--s3)"><td>TOTAL</td><td class="num" style="${cell}">${bq(sCs,sBt)}</td>
+         <td class="num" style="${cell};color:${balCol(bal,sT)}">${!sT?'—':bal>0.0001?bal.toFixed(1)+' cs':'✓'}</td></tr>` : '';
+      return `<div style="font-weight:700;font-size:.8rem;margin:12px 0 4px;color:${idx===0?'var(--gold2)':'#1a6fa8'}">🏪 ${esc(STORE_INFO[sid]?.name||sName(sid))}
+          <span style="font-weight:400;font-size:.66rem;color:var(--t3)">${idx===0?'type the balance you give this shop':'balance = combined balance − '+esc(sName(shops[0]))}</span></div>
+        <div class="tbl-wrap"><table><thead><tr><th>Brand</th>${th('Billed')}${th('Balance (cs)')}</tr></thead><tbody>${rows}${tr}</tbody></table></div>`;
+    };
+
     return `<div class="card" style="margin-bottom:12px;padding:10px 12px">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
         <div style="font-weight:700;font-size:.9rem;flex:1">🏢 ${esc(co.name)} <span style="font-size:.68rem;color:var(--t3);font-weight:400">${co.brands.length} brand${co.brands.length===1?'':'s'}${pct!==null?` · ${pct}% of target`:''}</span></div>
@@ -6651,26 +6838,24 @@ function rptCompany(bills, from, to){
         <button class="btn btn-xs btn-out" style="color:var(--red)" onclick="deleteCompany(${ci})">🗑</button>
       </div>
       ${pct!==null?`<div style="height:5px;background:var(--s3);border-radius:4px;margin-bottom:8px"><div style="height:5px;width:${pct}%;background:${pct>=100?'var(--green)':'var(--gold2)'};border-radius:4px"></div></div>`:''}
-      ${co.brands.length ? `<div class="tbl-wrap"><table>
-        <thead><tr><th rowspan="2">Brand</th>
-          ${stores.map(sid=>`<th colspan="3" style="text-align:center;background:rgba(181,114,10,.08)">${esc(sName(sid))}</th>`).join('')}
-          ${multi?'<th colspan="3" style="text-align:center;background:var(--s3)">All shops</th>':''}</tr>
-        <tr>${(multi?[...stores,'all']:stores).map(()=>'<th class="num" style="font-size:.62rem">Target (cs)</th><th class="num" style="font-size:.62rem">Billed</th><th class="num" style="font-size:.62rem">Balance</th>').join('')}</tr></thead>
-        <tbody>${rows}${totRow}</tbody></table></div>`
+      ${co.brands.length ? `
+        <div style="font-weight:700;font-size:.8rem;margin:6px 0 4px">🧮 Combined (all shops)</div>
+        <div class="tbl-wrap"><table><thead><tr><th>Brand</th>${th('Target (cs)')}${th('Billed')}${th('Balance')}</tr></thead><tbody>${rowsC}${totC}</tbody></table></div>
+        ${shops.map((sid,i)=>shopTable(sid,i)).join('')}`
         : `<div style="font-size:.74rem;color:var(--t3)">No brands yet — tap “＋ Brands” to add some.</div>`}
     </div>`;
   }).join('');
 
   lastReportData = excel;
   return `<div class="rsec">
-    <div class="rsec-hd">🏢 Company Targets — ${esc(storeLabel())} · ${new Date(month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</div>
+    <div class="rsec-hd">🏢 Company Targets — ${new Date(month+'-01T00:00:00').toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</div>
     <div class="rsec-body">
-      ${monthOk ? '' : `<div class="alert alert-warn" style="margin-bottom:10px;font-size:.74rem">Targets are monthly. Your dates span more than one month — targets shown are for <b>${month}</b>, but “Billed” counts the whole range. Pick a single month for a true comparison.</div>`}
+      ${monthOk ? '' : `<div class="alert alert-warn" style="margin-bottom:10px;font-size:.74rem">Targets are monthly. Your dates span more than one month — targets shown are for <b>${month}</b> (the From date), but “Billed” counts the whole range. Pick a single month for a true comparison.</div>`}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center">
         <button class="btn btn-sm btn-gold" onclick="addCompany()">＋ New company</button>
         ${unassigned.length ? `<button class="btn btn-sm btn-out" onclick="openUnassigned()">⚠️ ${unassigned.length} billed brand${unassigned.length===1?'':'s'} not in any company</button>` : ''}
       </div>
-      <div style="font-size:.68rem;color:var(--t3);margin-bottom:10px">Targets are in cases and saved per shop for ${month}. Billed = cases + loose bottles in the dates above. Balance counts loose bottles as part of a case.</div>
+      <div style="font-size:.68rem;color:var(--t3);margin-bottom:10px">One target per brand for <b>${month}</b> (cases). Then type ${esc(sName(shops[0]))}’s share of the balance — ${shops[1]?esc(sName(shops[1]))+' automatically gets the rest':'the rest is left over'}. Tap a brand to see every date it was billed. Always covers all shops.</div>
       ${companyHtml || '<div class="empty"><div class="empty-ic">🏢</div>No companies yet — tap “＋ New company”, then add its brands.</div>'}
     </div></div>`;
 }
@@ -6696,10 +6881,26 @@ function removeBrandFromCompany(ci,k){
   const cfg = getCompanyCfg(), c = cfg.companies[ci]; if(!c) return;
   c.brands = c.brands.filter(x=>x!==k); saveCompanyCfg(cfg); genReport();
 }
-function setBrandTarget(month, sid, k, v){
+function setBrandTarget(month, k, v){
   const cfg = getCompanyCfg(), n = parseFloat(v);
-  cfg.targets[month] = cfg.targets[month]||{}; cfg.targets[month][sid] = cfg.targets[month][sid]||{};
-  if(n>0) cfg.targets[month][sid][k] = n; else delete cfg.targets[month][sid][k];
+  const tm = cfg.targets[month] = cfg.targets[month]||{};
+  // first edit in a month with only old per-shop targets: carry the old shop split over
+  tm.all = tm.all||{};
+  if(n>0) tm.all[k] = n; else { delete tm.all[k]; getStoreIds().forEach(s=>{ if(tm[s]) delete tm[s][k]; }); }
+  // keep the first shop's share inside the new total
+  const s1 = String(getStoreIds()[0]); if(tm[s1] && tm[s1][k]>n) tm[s1][k] = n>0 ? n : undefined;
+  saveCompanyCfg(cfg); genReport();
+}
+// first shop's balance share (cases) → its target = billed so far + that balance; the other shop gets the rest
+function setShopBalance(month, k, v, billedEq){
+  const cfg = getCompanyCfg(), tm = cfg.targets[month] = cfg.targets[month]||{}, s1 = String(getStoreIds()[0]);
+  const T = (tm.all||{})[k] || getStoreIds().reduce((a,s)=>a+(+((tm[s]||{})[k]||0)),0);
+  if(v===''||v==null){ if(tm[s1]) delete tm[s1][k]; saveCompanyCfg(cfg); return genReport(); }
+  if(!(T>0)){ toast('Enter the combined target first'); return genReport(); }
+  let t1 = +(billedEq + Math.max(0,parseFloat(v)||0)).toFixed(4);
+  if(t1>T+1e-6){ toast('That is more than the whole balance — capped'); t1 = T; }
+  if(!tm.all || !tm.all[k]){ tm.all = tm.all||{}; tm.all[k] = T; }
+  tm[s1] = tm[s1]||{}; tm[s1][k] = t1;
   saveCompanyCfg(cfg); genReport();
 }
 
