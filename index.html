@@ -244,7 +244,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div class="sp-logo">🥃</div>
   <div class="sp-title">Wines Manager</div>
   <div class="sp-sub">Telangana Excise · ICDC Bills</div>
-  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.20 · 30 Dec 2026</div>
+  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.21 · 30 Dec 2026</div>
   <div class="sp-bar"><div class="sp-fill"></div></div>
 </div>
 
@@ -253,7 +253,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div id="store-btns" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="store-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
   <div id="topbar-date" style="white-space:nowrap"></div>
-  <div id="app-ver-badge" title="Built: 29 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.20 · 301226</div>
+  <div id="app-ver-badge" title="Built: 29 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.21 · 301226</div>
 </div>
 
 <!-- MAIN -->
@@ -1117,7 +1117,7 @@ const STORE_INFO = loadStoreInfo();
 // Safe STORE_INFO accessor — handles both numeric and string keys
 function SI(id){ return STORE_INFO[id] || STORE_INFO[String(id)] || STORE_INFO[Number(id)] || {name:'Store '+id,short:'Store '+id,code:'',lic:''}; }
 
-const APP_VERSION = 'v14.20';
+const APP_VERSION = 'v14.21';
 const APP_BUILD   = '30 Dec 2026';
 let CS = getStoreIds()[0]; // current store — first store by default
 let mnRowCount = 1;
@@ -3705,7 +3705,7 @@ function renderCostHead(){
 function setCostZoom(z){
   costZoom = Math.min(2.5, Math.max(0.5, Math.round(z*100)/100));
   localStorage.setItem('lm_cost_zoom', String(costZoom));
-  const t = document.getElementById('cost-table'); if(t) t.style.fontSize = (costZoom*100)+'%';
+  const t = document.getElementById('cost-table'); if(t) t.style.zoom = costZoom;
   const l = document.getElementById('cost-zoom-lbl'); if(l) l.textContent = Math.round(costZoom*100)+'%';
 }
 // pinch with two fingers on the list = zoom in / out
@@ -3777,13 +3777,23 @@ function exportCostExcel(){
   if(typeof XLSX==='undefined'){ toast('Excel library not loaded'); return; }
   const rows = costRows(); if(!rows.length){ toast('Nothing to export'); return; }
   const cols = ['Brand Code','Brand Name','Pack','Type','Issue Price / btl','Special Margin / btl','Net Invoice / btl','Cess / btl','TCS / btl','Total Cost / btl','MRP / btl','Profit / btl','Profit % on MRP','Cess source'];
-  const r2 = n=>Math.round(n*100)/100;
-  const body = rows.map(r=> r.found ? [r.code,r.name,r.pack,r.ptype,r2(r.issue),r2(r.margin),r2(r.net),r2(r.cess),r2(r.tcs),r2(r.cost),r2(r.mrp),r2(r.profit),r2(r.pct)/100,r.src]
-                                    : [r.code,r.name,r.pack,r.ptype,'Not in price list']);
-  const aoa = [[`Cost & Profit per bottle — ${SI(CS).name}`],[`Date: ${fmtDate(today())}   TCS ${getTcsRate()}%   Retail Shop Excise Turnover Tax not included`],[],cols,...body];
+  const r2 = n=>Math.round(n*100)/100, rate = getTcsRate()/100;
+  const aoa = [[`Cost & Profit per bottle — ${SI(CS).name}`],[`Date: ${fmtDate(today())}   Retail Shop Excise Turnover Tax not included. Change Cess / btl (column H) and the other columns recalculate.`],['TCS rate', rate],cols];
+  rows.forEach(r=> aoa.push(r.found ? [r.code,r.name,r.pack,r.ptype,r2(r.issue),r2(r.margin),0,r2(r.cess),0,0,r2(r.mrp),0,0,r.src]
+                                     : [r.code,r.name,r.pack,r.ptype,'Not in price list']));
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   ws['!cols'] = cols.map((c,i)=>({wch:i===1?38:Math.max(c.length+2,12)}));
-  for(let i=0;i<body.length;i++){ const c=ws[XLSX.utils.encode_cell({r:4+i,c:12})]; if(c && typeof c.v==='number') c.z='0.0%'; }
+  ws['B3'].z = '0.0%';
+  // live formulas, so editing Cess (or the TCS rate in B3) updates cost, profit and profit %
+  rows.forEach((r,i)=>{
+    if(!r.found) return; const n = 5+i, set=(col,f,v,z)=>{ ws[col+n] = {t:'n', f, v, z}; };
+    const cess = r2(r.cess), net = r2(r.issue)+r2(r.margin), tcs = net*rate, cost = net+cess+tcs, mrp = r2(r.mrp);
+    set('G', `E${n}+F${n}`, net, '0.00');
+    set('I', `G${n}*$B$3`, tcs, '0.00');
+    set('J', `G${n}+H${n}+I${n}`, cost, '0.00');
+    set('L', `K${n}-J${n}`, mrp-cost, '0.00');
+    set('M', `IF(K${n}=0,0,L${n}/K${n})`, mrp?(mrp-cost)/mrp:0, '0.0%');
+  });
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Cost per bottle');
   XLSX.writeFile(wb, `CostProfit_${SI(CS).short.replace(/\s+/g,'_')}_${today()}.xlsx`);
   toast('✅ Excel exported!');
