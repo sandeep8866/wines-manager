@@ -244,7 +244,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div class="sp-logo">🥃</div>
   <div class="sp-title">Wines Manager</div>
   <div class="sp-sub">Telangana Excise · ICDC Bills</div>
-  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.21 · 30 Dec 2026</div>
+  <div style="font-size:.65rem;color:rgba(255,255,255,.5);margin-bottom:8px;letter-spacing:.05em">v14.23 · 02 Jan 2027</div>
   <div class="sp-bar"><div class="sp-fill"></div></div>
 </div>
 
@@ -253,7 +253,7 @@ th.col-drag.drag-over{border-left:2px solid var(--gold1)}
   <div id="store-btns" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></div>
   <div id="store-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div>
   <div id="topbar-date" style="white-space:nowrap"></div>
-  <div id="app-ver-badge" title="Built: 29 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.21 · 301226</div>
+  <div id="app-ver-badge" title="Built: 29 Dec 2026" style="font-size:.65rem;color:#ff6b6b;font-weight:700;margin-left:6px;cursor:default;white-space:nowrap;background:rgba(255,100,100,.15);border:1px solid rgba(255,100,100,.4);padding:2px 7px;border-radius:10px;letter-spacing:.02em">v14.23 · 020127</div>
 </div>
 
 <!-- MAIN -->
@@ -1117,8 +1117,8 @@ const STORE_INFO = loadStoreInfo();
 // Safe STORE_INFO accessor — handles both numeric and string keys
 function SI(id){ return STORE_INFO[id] || STORE_INFO[String(id)] || STORE_INFO[Number(id)] || {name:'Store '+id,short:'Store '+id,code:'',lic:''}; }
 
-const APP_VERSION = 'v14.21';
-const APP_BUILD   = '30 Dec 2026';
+const APP_VERSION = 'v14.23';
+const APP_BUILD   = '02 Jan 2027';
 let CS = getStoreIds()[0]; // current store — first store by default
 let mnRowCount = 1;
 let currentRpt = 'brandwise';
@@ -3631,9 +3631,19 @@ function switchStockTab(tab, btn){
 // ── COST & PROFIT PER BOTTLE (Stock tab) ─────────────────────────────────────
 function getTcsRate(){ const v=parseFloat(localStorage.getItem('lm_tcs_rate')); return isNaN(v)?2:v; }
 function setCostTcs(v){ const n=parseFloat(v); localStorage.setItem('lm_tcs_rate', String(isNaN(n)?2:n)); renderCostTable(); }
+// Enter = save this cess and jump to the next brand's cess box
+function costCessKey(e, el){
+  if(e.key!=='Enter') return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll('#cost-tbody input')], idx = all.indexOf(el);
+  el.blur();                                   // saves the value (re-draws the list if it changed)
+  const next = [...document.querySelectorAll('#cost-tbody input')][idx+1];
+  if(next){ next.focus(); next.select && next.select(); next.scrollIntoView({block:'center',behavior:'smooth'}); }
+}
 function setCostCess(key, v){
   const n = parseFloat(v);
-  if(n>0) tallycessMap[key]=n; else delete tallycessMap[key];
+  // 0 is a real answer (no cess for this brand); only an empty box goes back to the default
+  if(!isNaN(n) && n>=0) tallycessMap[key]=n; else delete tallycessMap[key];
   localStorage.setItem('lm_tally_cess', JSON.stringify(tallycessMap));
   renderCostTable();
 }
@@ -3742,7 +3752,7 @@ function importCostExcel(inp){
         const key = code.replace(/^0+/,'')+'_'+pm[1];
         if(!(key in cur)){ skipped++; return; }
         if(Math.abs(cur[key]-v)<0.005){ same++; return; }
-        if(v>0) tallycessMap[key]=v; else delete tallycessMap[key];
+        tallycessMap[key]=v;
         changed++;
       });
       localStorage.setItem('lm_tally_cess', JSON.stringify(tallycessMap));
@@ -3765,7 +3775,7 @@ function renderCostTable(){
     const col = r.profit<0?'var(--red)':'var(--green)';
     return `<tr>${nm}
       <td class="num">${f2(r.issue)}</td><td class="num">${f2(r.margin)}</td><td class="num">${f2(r.net)}</td>
-      <td class="num"><input class="fc" type="number" step="0.01" value="${r.cess||''}" placeholder="0" style="width:56px;padding:2px 4px;text-align:right;font-size:.74rem" onchange="setCostCess('${r.key}',this.value)"><div style="font-size:.56rem;color:${r.src==='none'?'var(--red)':'var(--t3)'}">${tag[r.src]}</div></td>
+      <td class="num"><input class="fc" type="number" step="0.01" inputmode="decimal" enterkeyhint="next" onfocus="this.select()" onkeydown="costCessKey(event,this)" value="${r.src==='brand'?r.cess:(r.cess||'')}" placeholder="0" style="width:56px;padding:2px 4px;text-align:right;font-size:.74rem" onchange="setCostCess('${r.key}',this.value)"><div style="font-size:.56rem;color:${r.src==='none'?'var(--red)':'var(--t3)'}">${tag[r.src]}</div></td>
       <td class="num">${f2(r.tcs)}</td><td class="num" style="font-weight:700">${f2(r.cost)}</td><td class="num">${f2(r.mrp)}</td>
       <td class="num" style="font-weight:700;color:${col}">${f2(r.profit)}</td><td class="num" style="font-weight:700;color:${col}">${r.pct.toFixed(1)}%</td></tr>`;
   }).join('');
